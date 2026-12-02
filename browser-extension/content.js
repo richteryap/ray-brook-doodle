@@ -51,7 +51,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
                         body: JSON.stringify({
                             query: 'query($search: String){ Page(page: 1, perPage: 6){ media(search: $search, type: ANIME, sort: SEARCH_MATCH){ episodes } } }',
-                            variables: { search: q }
+                            variables: { search: q.normalize('NFD').replace(/[\u0300-\u036f]/g, '') }
                         })
                     });
                     let aniData = await aniResponse.json();
