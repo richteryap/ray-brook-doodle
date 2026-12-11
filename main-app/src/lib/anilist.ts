@@ -1,5 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
+import {
+  ActiveShowRef,
+  needsScheduleFetch,
+  WeeklyScheduleCacheEntry,
+  WeeklyScheduleStatus,
+} from "./weeklySchedule";
 
 export interface AniListMediaData {
   id: number;
@@ -30,6 +36,7 @@ const CACHE_TTL_MS = 5 * 7 * 24 * 60 * 60 * 1000;
 const CACHE_KEY_PREFIX = "@anilist_cache_";
 const CACHE_INDEX_KEY = "@anilist_cache_index";
 const FORMAT_CACHE_PREFIX = "@anilist_format_";
+export const WEEKLY_SCHEDULE_CACHE_KEY = "@weekly_release_cache";
 
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
@@ -178,6 +185,20 @@ export function formatSeason(
     return `${s} ${year}`;
   }
   return `${year}`;
+}
+
+function findCanonicalMedia(mediaList: any[], searchTitle: string): any {
+  const targetNorm = normalizeTitle(searchTitle);
+  const exact = mediaList.find((m: any) => {
+    const candidates = [
+      m.title?.english,
+      m.title?.romaji,
+      m.title?.native,
+      ...(m.synonyms || []),
+    ].filter(Boolean);
+    return candidates.some((c: string) => normalizeTitle(c) === targetNorm);
+  });
+  return exact || mediaList[0];
 }
 
 function cleanDescription(rawText: string | null | undefined): string {
@@ -369,17 +390,7 @@ export async function getTitleDetails(
     }
 
     // 3c. Match canonical media item using normalized titles & official synonyms
-    const targetNorm = normalizeTitle(searchTitle);
-    const exact = mediaList.find((m: any) => {
-      const candidates = [
-        m.title?.english,
-        m.title?.romaji,
-        m.title?.native,
-        ...(m.synonyms || []),
-      ].filter(Boolean);
-      return candidates.some((c: string) => normalizeTitle(c) === targetNorm);
-    });
-    const media = exact || mediaList[0];
+    const media = findCanonicalMedia(mediaList, searchTitle);
 
     const startStr = formatAniListDate(media.startDate);
     const endStr = formatAniListDate(media.endDate);
@@ -626,16 +637,7 @@ export async function checkEpisodeAired(
       return { isAired: true, maxAiredEpisode: null };
     }
 
-    const targetNorm = normalizeTitle(trimmed);
-    const exact = mediaList.find((m: any) => {
-      const candidates = [
-        m.title?.english,
-        m.title?.romaji,
-        ...(m.synonyms || []),
-      ].filter(Boolean);
-      return candidates.some((c: string) => normalizeTitle(c) === targetNorm);
-    });
-    const media = exact || mediaList[0];
+    const media = findCanonicalMedia(mediaList, trimmed);
 
     const nowSeconds = Math.floor(Date.now() / 1000);
 
@@ -804,4 +806,274 @@ export async function getShowFormats(
   }
 
   return result;
+}
+
+const VALID_WEEKLY_STATUSES: ReadonlySet<string> = new Set([
+  "RELEASING",
+  "FINISHED",
+  "HIATUS",
+  "NOT_YET_RELEASED",
+  "CANCELLED",
+]);
+
+function toWeeklyStatus(rawStatus: string | null | undefined): WeeklyScheduleStatus {
+  const upper = (rawStatus || "").toUpperCase();
+  return VALID_WEEKLY_STATUSES.has(upper)
+    ? (upper as WeeklyScheduleStatus)
+    : "HIATUS";
+}
+
+export async function loadWeeklyScheduleCache(): Promise<
+  Record<string, WeeklyScheduleCacheEntry>
+> {
+  try {
+    const raw = await AsyncStorage.getItem(WEEKLY_SCHEDULE_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+interface ScheduleBatchItem {
+  normKey: string;
+  showName: string;
+  query: string;
+}
+
+async function fetchWeeklyScheduleBatch(
+  items: ScheduleBatchItem[]
+): Promise<{ ok: boolean; data: Record<string, any> | null }> {
+  if (items.length === 0) return { ok: true, data: {} };
+
+  const varDefs = items.map((_, i) => `$q${i}: String`).join(", ");
+  const fields = items
+    .map(
+      (_, i) => `
+        s${i}: Page(page: 1, perPage: 6) {
+          media(search: $q${i}, type: ANIME, sort: SEARCH_MATCH) {
+            id
+            title { english romaji native }
+            synonyms
+            status
+            episodes
+            nextAiringEpisode { episode airingAt }
+          }
+        }
+      `
+    )
+    .join("\n");
+
+  const variables: Record<string, string> = {};
+  items.forEach((item, i) => {
+    variables[`q${i}`] = item.query;
+  });
+
+  try {
+    const response = await fetch("https://graphql.anilist.co", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        query: `query (${varDefs}) {\n${fields}\n}`,
+        variables,
+      }),
+    });
+
+    if (!response.ok) {
+      return { ok: false, data: null };
+    }
+
+    const json = await response.json();
+    if (!json?.data) {
+      return { ok: false, data: null };
+    }
+
+    return { ok: true, data: json.data };
+  } catch {
+    return { ok: false, data: null };
+  }
+}
+
+export async function syncWeeklySchedules(
+  shows: ActiveShowRef[],
+  options?: { forceRefresh?: boolean }
+): Promise<{
+  cache: Record<string, WeeklyScheduleCacheEntry>;
+  isOffline: boolean;
+  fetchedCount: number;
+}> {
+  const nowMs = Date.now();
+  const nextCache = await loadWeeklyScheduleCache();
+  let cacheDirty = false;
+  let fetchedCount = 0;
+
+  // 1. Deduplicate activeShows by normalized title key
+  const uniqueShows = new Map<string, ActiveShowRef>();
+  for (const show of shows) {
+    if (!show?.show_name) continue;
+    const normKey = normalizeTitle(show.show_name);
+    if (!normKey || uniqueShows.has(normKey)) continue;
+    uniqueShows.set(normKey, show);
+  }
+
+  // 2. Determine which shows need fetching, pre-checking 5-week Title Details cache
+  const toFetch: ScheduleBatchItem[] = [];
+  for (const [normKey, show] of uniqueShows.entries()) {
+    const existing = nextCache[normKey];
+    if (!needsScheduleFetch(existing, nowMs, Boolean(options?.forceRefresh))) {
+      continue;
+    }
+
+    if (!existing) {
+      try {
+        const detailRaw = await AsyncStorage.getItem(`${CACHE_KEY_PREFIX}${normKey}`);
+        if (detailRaw) {
+          const detailEntry: CacheEntry = JSON.parse(detailRaw);
+          if (detailEntry?.data?.status === "Finished Airing") {
+            nextCache[normKey] = {
+              anilistId: detailEntry.data.id ?? null,
+              status: "FINISHED",
+              totalEpisodes: detailEntry.data.episodes ?? null,
+              nextEpisode: null,
+              nextAiringAt: null,
+              lastAiringAt: null,
+              wasAiring: false,
+              checkedAt: nowMs,
+            };
+            cacheDirty = true;
+            continue;
+          }
+        }
+      } catch {
+        // Ignore malformed detail cache and fall through to AniList query
+      }
+    }
+
+    toFetch.push({
+      normKey,
+      showName: show.show_name,
+      query: cleanSearchQuery(show.show_name),
+    });
+  }
+
+  if (toFetch.length === 0) {
+    if (cacheDirty) {
+      await AsyncStorage.setItem(
+        WEEKLY_SCHEDULE_CACHE_KEY,
+        JSON.stringify(nextCache)
+      ).catch(() => {});
+    }
+    return { cache: nextCache, isOffline: false, fetchedCount: 0 };
+  }
+
+  // 3. Offline guard before dispatching network batches
+  const netState = await NetInfo.fetch();
+  if (!netState.isConnected) {
+    if (cacheDirty) {
+      await AsyncStorage.setItem(
+        WEEKLY_SCHEDULE_CACHE_KEY,
+        JSON.stringify(nextCache)
+      ).catch(() => {});
+    }
+    return { cache: nextCache, isOffline: true, fetchedCount: 0 };
+  }
+
+  // 4. Batched GraphQL alias queries (6 shows per POST)
+  const BATCH_SIZE = 6;
+  for (let i = 0; i < toFetch.length; i += BATCH_SIZE) {
+    const batch = toFetch.slice(i, i + BATCH_SIZE);
+    const res = await fetchWeeklyScheduleBatch(batch);
+
+    // Rate limit / 5xx / network error: bail cleanly without poisoning cache
+    if (!res.ok || !res.data) {
+      break;
+    }
+
+    const mediaByKey = new Map<string, any[]>();
+    const curlyRetryItems: ScheduleBatchItem[] = [];
+
+    batch.forEach((item, idx) => {
+      const mediaList = (res.data?.[`s${idx}`]?.media as any[]) || [];
+      mediaByKey.set(item.normKey, mediaList);
+      if (mediaList.length === 0 && /['\u2018\u2019`´]/.test(item.showName)) {
+        curlyRetryItems.push({
+          ...item,
+          query: cleanSearchQuery(item.showName).replace(/'/g, "’"),
+        });
+      }
+    });
+
+    // 5. Single batched curly-apostrophe fallback for misses
+    let retryFailed = false;
+    if (curlyRetryItems.length > 0) {
+      const retryRes = await fetchWeeklyScheduleBatch(curlyRetryItems);
+      if (retryRes.ok && retryRes.data) {
+        curlyRetryItems.forEach((item, idx) => {
+          const fallbackList = (retryRes.data?.[`s${idx}`]?.media as any[]) || [];
+          if (fallbackList.length > 0) {
+            mediaByKey.set(item.normKey, fallbackList);
+          }
+        });
+      } else {
+        retryFailed = true;
+      }
+    }
+
+    for (const item of batch) {
+      const mediaList = mediaByKey.get(item.normKey) || [];
+      if (mediaList.length > 0) {
+        const media = findCanonicalMedia(mediaList, item.showName);
+        const status = toWeeklyStatus(media.status);
+        const prev = nextCache[item.normKey];
+        const nextEp = media.nextAiringEpisode?.episode ?? null;
+        const nextAt = media.nextAiringEpisode?.airingAt ?? null;
+        const wasAiring = status === "RELEASING" || Boolean(prev?.wasAiring);
+
+        nextCache[item.normKey] = {
+          anilistId: media.id ?? null,
+          status,
+          totalEpisodes: media.episodes ?? prev?.totalEpisodes ?? null,
+          nextEpisode: nextEp,
+          nextAiringAt: nextAt,
+          lastAiringAt: nextAt ?? prev?.lastAiringAt ?? null,
+          wasAiring,
+          checkedAt: nowMs,
+        };
+        cacheDirty = true;
+        fetchedCount += 1;
+      } else {
+        // Do not poison cache if the curly-apostrophe retry failed due to HTTP/network error
+        const wasRetried = curlyRetryItems.some((r) => r.normKey === item.normKey);
+        if (wasRetried && retryFailed) {
+          continue;
+        }
+        const prev = nextCache[item.normKey];
+        nextCache[item.normKey] = {
+          anilistId: prev?.anilistId ?? null,
+          status: "NOT_FOUND",
+          totalEpisodes: prev?.totalEpisodes ?? null,
+          nextEpisode: null,
+          nextAiringAt: null,
+          lastAiringAt: prev?.lastAiringAt ?? null,
+          wasAiring: Boolean(prev?.wasAiring),
+          checkedAt: nowMs,
+        };
+        cacheDirty = true;
+        fetchedCount += 1;
+      }
+    }
+  }
+
+  if (cacheDirty) {
+    await AsyncStorage.setItem(
+      WEEKLY_SCHEDULE_CACHE_KEY,
+      JSON.stringify(nextCache)
+    ).catch(() => {});
+  }
+
+  return { cache: nextCache, isOffline: false, fetchedCount };
 }

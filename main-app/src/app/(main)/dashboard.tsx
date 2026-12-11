@@ -2,8 +2,9 @@ import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useColorScheme } from "nativewind";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
+  AppState,
   Image,
   RefreshControl,
   ScrollView,
@@ -13,8 +14,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
+import { WeeklyReleaseSection } from "../../components/WeeklyReleaseSection";
 import { hasOfflineAuth, supabase } from "../../lib/supabase";
 import { useSync } from "../../lib/SyncContext";
+import { getLocalDayKey } from "../../lib/weeklySchedule";
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -26,20 +29,34 @@ export default function DashboardScreen() {
   const [username, setUsername] = useState("Loading...");
   const [isAuthVerified, setIsAuthVerified] = useState(false);
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+  const [dayKey, setDayKey] = useState(() => getLocalDayKey(Date.now()));
+  const [scheduleRefreshNonce, setScheduleRefreshNonce] = useState(0);
 
-  const { syncStatus, syncWithCloud } = useSync();
+  const { activeShows, syncStatus, syncWithCloud } = useSync();
 
   const handleRefresh = async () => {
     setIsPullRefreshing(true);
     try {
       await syncWithCloud();
+      setDayKey(getLocalDayKey(Date.now()));
+      setScheduleRefreshNonce((n) => n + 1);
     } finally {
       setIsPullRefreshing(false);
     }
   };
 
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        setDayKey(getLocalDayKey(Date.now()));
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
+      setDayKey(getLocalDayKey(Date.now()));
       async function loadDashboardData() {
         const cachedUsername = await AsyncStorage.getItem("cached_username");
         if (cachedUsername) {
@@ -155,6 +172,7 @@ export default function DashboardScreen() {
       <ScrollView
         className="flex-1 px-4 pt-6"
         showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 40 }}
         refreshControl={
           <RefreshControl
             refreshing={isPullRefreshing}
@@ -172,7 +190,7 @@ export default function DashboardScreen() {
           </Text>
         </View>
 
-        <View className="flex-row flex-wrap justify-between gap-y-4 pb-10">
+        <View className="flex-row flex-wrap justify-between gap-y-4 mb-6">
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={() => router.push("/currently-watching")}
@@ -219,6 +237,15 @@ export default function DashboardScreen() {
             <Text className="text-white font-medium text-sm">How to use</Text>
           </TouchableOpacity>
         </View>
+
+        <WeeklyReleaseSection
+          activeShows={activeShows}
+          refreshNonce={scheduleRefreshNonce}
+          dayKey={dayKey}
+          isDark={isDark}
+          primaryColor={primaryColor}
+          iconMuted={iconMuted}
+        />
       </ScrollView>
     </SafeAreaView>
   );

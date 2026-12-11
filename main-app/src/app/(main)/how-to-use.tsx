@@ -274,6 +274,21 @@ export default function HowToUseScreen() {
               </View>
             </View>
 
+            {/* Feature: Weekly Release Schedule */}
+            <View className="flex-row items-start">
+              <View className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 items-center justify-center mr-3 mt-0.5">
+                <Feather name="calendar" size={16} color={primaryColor} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-bold text-slate-900 dark:text-white">
+                  Weekly Release Schedule
+                </Text>
+                <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
+                  Ongoing shows in Currently Watching automatically appear on the Dashboard grouped from Today through the week with local release times. Tap any row to view details, or pull to refresh for schedule updates.
+                </Text>
+              </View>
+            </View>
+
             {/* Feature: Library */}
             <View className="flex-row items-start">
               <View className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-500/10 items-center justify-center mr-3 mt-0.5">
