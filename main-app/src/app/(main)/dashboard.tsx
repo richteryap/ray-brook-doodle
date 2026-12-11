@@ -106,15 +106,15 @@ export default function DashboardScreen() {
 
   if (!isAuthVerified) {
     return (
-      <SafeAreaView className="flex-1 items-center justify-center bg-slate-50 dark:bg-slate-900">
+      <SafeAreaView className="flex-1 items-center justify-center bg-slate-100 dark:bg-slate-900">
         <LoadingSpinner size="lg" color={primaryColor} variant="dots" />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
-      <View className="flex-row items-center justify-between px-6 py-4 bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
+      <View className="flex-row items-center justify-between px-4 py-4 bg-white dark:bg-slate-800 border-b border-slate-400/20 dark:border-slate-500/20">
         <View className="flex-row items-center">
           <View className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-700 items-center justify-center overflow-hidden">
             <Image
@@ -132,7 +132,7 @@ export default function DashboardScreen() {
             activeOpacity={0.7}
             onPress={syncWithCloud}
             disabled={syncStatus === "syncing"}
-            className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+            className="w-8 h-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700"
           >
             {syncStatus === "syncing" && (
               <SpinningSyncIcon size={14} color={iconMuted} />
@@ -163,7 +163,7 @@ export default function DashboardScreen() {
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={() => router.push("/account")}
-            className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center border border-slate-200 dark:border-slate-600"
+            className="w-10 h-10 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center"
           >
             <Feather name="user" size={20} color={primaryColor} />
           </TouchableOpacity>
@@ -183,7 +183,7 @@ export default function DashboardScreen() {
           />
         }
       >
-        <View className="flex-row items-center bg-white dark:bg-slate-800 p-3.5 rounded-lg shadow-sm mb-4 border border-slate-200 dark:border-slate-700">
+        <View className="flex-row items-center bg-white dark:bg-slate-800 px-3 py-3 rounded-lg shadow-sm mb-4">
           <Ionicons name="home" size={16} color={iconMuted} />
           <Text className="text-slate-500 dark:text-slate-400 ml-2 text-sm font-medium">
             Dashboard

@@ -569,9 +569,9 @@ export default function CurrentlyWatchingScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
       {/* Top Header */}
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         <View className="flex-row items-center">
           <Ionicons name="play-circle" size={24} color="#EF4444" />
           <Text className="text-slate-900 dark:text-white ml-2.5 text-lg font-bold">
@@ -584,7 +584,7 @@ export default function CurrentlyWatchingScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={openAddTitleModal}
-              className="px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 flex-row items-center"
+              className="px-3 py-1.5 rounded-lg bg-red-500/10 dark:bg-red-500/15 flex-row items-center"
             >
               <Feather name="plus" size={14} color="#EF4444" />
               <Text className="text-xs font-bold text-red-700 dark:text-red-300 ml-1">
@@ -597,7 +597,7 @@ export default function CurrentlyWatchingScreen() {
             activeOpacity={0.7}
             onPress={syncWithCloud}
             disabled={syncStatus === "syncing" || isSelectionMode}
-            className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+            className="w-8 h-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700"
           >
             {syncStatus === "syncing" && <SpinningSyncIcon size={14} color={iconMuted} />}
             {syncStatus === "synced" && <Ionicons name="cloud-done-outline" size={16} color={primaryColor} />}
@@ -609,8 +609,8 @@ export default function CurrentlyWatchingScreen() {
 
       {/* Bulk Action Controls */}
       {isSelectionMode && (
-        <View className="px-4 pt-4 pb-2 bg-slate-50 dark:bg-slate-900 z-10">
-          <View className="flex-row items-center justify-between bg-slate-100 dark:bg-slate-800 p-2 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm">
+        <View className="px-4 pt-4 pb-2 bg-slate-100 dark:bg-slate-900 z-10">
+          <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-3 py-2.5 rounded-lg shadow-sm">
             <TouchableOpacity onPress={cancelSelection} className="px-3 py-1">
               <Text className="text-sm font-semibold text-slate-600 dark:text-slate-400">Cancel</Text>
             </TouchableOpacity>
@@ -669,7 +669,7 @@ export default function CurrentlyWatchingScreen() {
               <Text className="ml-1 text-sm font-semibold text-slate-900 dark:text-white">Back</Text>
             </TouchableOpacity>
 
-            <View className="flex-row items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 mb-4 shadow-sm">
+            <View className="flex-row items-center bg-white dark:bg-slate-800 rounded-lg px-3 py-2 mb-4 shadow-sm">
               <Feather name="search" size={16} color={iconMuted} />
               <TextInput
                 className="flex-1 ml-2 text-sm text-slate-900 dark:text-white"
@@ -691,7 +691,7 @@ export default function CurrentlyWatchingScreen() {
                 <TouchableOpacity
                   activeOpacity={0.7}
                   onPress={toggleSort}
-                  className="flex-row items-center bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded"
+                  className="flex-row items-center bg-slate-200/70 dark:bg-slate-700 px-2 py-1 rounded"
                 >
                   <Text className="text-sm font-bold text-slate-900 dark:text-white">{sortOrder}</Text>
                   <Feather
@@ -717,13 +717,13 @@ export default function CurrentlyWatchingScreen() {
             [1, 2, 3, 4].map((key) => (
               <View
                 key={key}
-                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden opacity-60"
+                className="bg-white dark:bg-slate-800 rounded-lg shadow-sm overflow-hidden opacity-60"
               >
-                <View className="flex-row items-center justify-between py-2.5 px-3 min-h-[48px] border-b border-slate-100 dark:border-slate-700/50">
+                <View className="flex-row items-center justify-between px-3 py-3 min-h-[48px] border-b border-slate-400/20 dark:border-slate-500/20">
                   <View className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-3/4" />
                   <View className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700" />
                 </View>
-                <View className="py-2 px-3 border-r border-slate-100 dark:border-slate-700/50 bg-slate-50/30 dark:bg-slate-800">
+                <View className="px-3 py-3 bg-slate-50/30 dark:bg-slate-800">
                   <View className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/2 mb-2" />
                   <View className="h-3 bg-slate-200 dark:bg-slate-700 rounded w-1/3" />
                 </View>
@@ -731,7 +731,7 @@ export default function CurrentlyWatchingScreen() {
             ))
           ) : sortedItems.length === 0 ? (
             <View className="items-center justify-center pt-16 pb-8 px-4">
-              <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4 border border-slate-200 dark:border-slate-700">
+              <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4">
                 <Feather name={searchQuery ? "search" : "tv"} size={32} color={iconMuted} />
               </View>
               <Text className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-2 text-center">
@@ -755,19 +755,19 @@ export default function CurrentlyWatchingScreen() {
               return (
                 <View
                   key={item.id}
-                  className={`relative bg-white dark:bg-slate-800 ${
+                  className={`relative bg-white dark:bg-slate-800 rounded-lg ${
                     isSelected
                       ? "border-2 border-slate-900 dark:border-white"
                       : isCompleted
                         ? "border-2 border-emerald-500 dark:border-emerald-400"
-                        : "border border-slate-200 dark:border-slate-700"
+                        : ""
                   } shadow-sm overflow-hidden flex-row`}
                 >
                   {isSelectionMode && (
                     <TouchableOpacity
                       activeOpacity={0.8}
                       onPress={() => handlePress(item.id)}
-                      className="w-12 items-center justify-center bg-slate-50 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700"
+                      className="w-12 items-center justify-center bg-slate-50 dark:bg-slate-800 border-r border-slate-400/20 dark:border-slate-500/20"
                     >
                       <View
                         className={`w-5 h-5 rounded border ${
@@ -780,7 +780,7 @@ export default function CurrentlyWatchingScreen() {
                   )}
 
                   <View className="flex-1">
-                    <View className="flex-row items-center justify-between py-2.5 px-3 min-h-[48px] border-b border-slate-200 dark:border-slate-700">
+                    <View className="flex-row items-center justify-between px-3 py-3 min-h-[48px] border-b border-slate-400/20 dark:border-slate-500/20">
                       <TouchableOpacity
                         activeOpacity={0.8}
                         onLongPress={() => handleLongPress(item.id)}
@@ -800,7 +800,7 @@ export default function CurrentlyWatchingScreen() {
                           activeOpacity={0.7}
                           onPress={() => openManualLog(item)}
                           disabled={checkingShowId === item.id}
-                          className="w-8 h-8 rounded-full bg-slate-100/70 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 items-center justify-center"
+                          className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center"
                           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                         >
                           {checkingShowId === item.id ? (
@@ -819,19 +819,14 @@ export default function CurrentlyWatchingScreen() {
                       onLongPress={() => handleLongPress(item.id)}
                       onPress={() => handlePress(item.id)}
                     >
-                      <View className="py-1 px-3 border-r border-slate-200 dark:border-slate-700 justify-center bg-slate-50/50 dark:bg-slate-800">
+                      <View className="px-3 py-3 gap-y-1 bg-slate-50/50 dark:bg-slate-800">
                         <Text className="text-sm font-bold text-slate-700 dark:text-slate-300">
                           Episode {item.currentEpisode}
                           {item.totalEpisodes ? ` out of ${item.totalEpisodes} Total Episodes` : " (Ongoing)"}
                         </Text>
-                      </View>
-
-                      <View className="flex-row">
-                        <View className="flex-1 py-2 px-3 justify-center bg-slate-50/50 dark:bg-slate-800">
-                          <Text className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                            Last Watched: {item.lastWatched}
-                          </Text>
-                        </View>
+                        <Text className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                          Last Watched: {item.lastWatched}
+                        </Text>
                       </View>
                     </TouchableOpacity>
                   </View>
@@ -850,9 +845,9 @@ export default function CurrentlyWatchingScreen() {
         onRequestClose={() => setLogModalVisible(false)}
       >
         <View className="flex-1 bg-black/60 items-center justify-center px-4">
-          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-xl">
+          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-xl">
             {/* Header */}
-            <View className="flex-row items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700 mb-3">
+            <View className="flex-row items-center justify-between pb-3 border-b border-slate-400/20 dark:border-slate-500/20 mb-3">
               <View className="flex-row items-center flex-1 pr-2">
                 <Ionicons name="play-circle" size={20} color="#EF4444" />
                 <Text
@@ -871,7 +866,7 @@ export default function CurrentlyWatchingScreen() {
             </View>
 
             {/* Warning Banner */}
-            <View className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg p-3 mb-4">
+            <View className="bg-amber-50 dark:bg-amber-950/40 rounded-lg p-3 mb-4">
               <View className="flex-row items-center mb-1">
                 <Feather name="alert-triangle" size={14} color="#d97706" />
                 <Text className="text-xs font-bold text-amber-800 dark:text-amber-300 ml-1.5">
@@ -884,7 +879,7 @@ export default function CurrentlyWatchingScreen() {
             </View>
 
             {/* Show Details & Next Episode */}
-            <View className="bg-slate-50 dark:bg-slate-900/60 rounded-xl p-3.5 border border-slate-200 dark:border-slate-700 mb-4">
+            <View className="bg-slate-100/70 dark:bg-slate-900/60 rounded-xl p-3 mb-4">
               <Text
                 className="text-sm font-bold text-slate-900 dark:text-white mb-2"
                 numberOfLines={2}
@@ -915,7 +910,7 @@ export default function CurrentlyWatchingScreen() {
                   onChangeText={setLogDateInput}
                   placeholder="YYYY-MM-DD"
                   placeholderTextColor={iconMuted}
-                  className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                  className="bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
                   keyboardType="numbers-and-punctuation"
                 />
               </View>
@@ -942,7 +937,7 @@ export default function CurrentlyWatchingScreen() {
                   onChangeText={setLogTimeInput}
                   placeholder="HH:mm"
                   placeholderTextColor={iconMuted}
-                  className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                  className="bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
                   keyboardType="numbers-and-punctuation"
                 />
               </View>
@@ -953,7 +948,7 @@ export default function CurrentlyWatchingScreen() {
               <TouchableOpacity
                 onPress={() => setLogModalVisible(false)}
                 disabled={isSubmittingLog}
-                className="flex-1 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 items-center justify-center"
+                className="flex-1 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 items-center justify-center"
               >
                 <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                   Cancel
@@ -982,9 +977,9 @@ export default function CurrentlyWatchingScreen() {
         onRequestClose={() => setAddTitleModalVisible(false)}
       >
         <View className="flex-1 bg-black/60 items-center justify-center px-4 py-8">
-          <View className="w-full max-w-sm h-[520px] max-h-[85%] bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 shadow-xl flex-col">
+          <View className="w-full max-w-sm h-[520px] max-h-[85%] bg-white dark:bg-slate-800 rounded-2xl p-5 shadow-xl flex-col">
             {/* Modal Header */}
-            <View className="flex-row items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-700 mb-3">
+            <View className="flex-row items-center justify-between pb-3 border-b border-slate-400/20 dark:border-slate-500/20 mb-3">
               <View className="flex-row items-center flex-1 pr-2">
                 <Ionicons name="tv" size={20} color="#10B981" />
                 <Text
@@ -1006,7 +1001,7 @@ export default function CurrentlyWatchingScreen() {
             {!selectedAnime ? (
               <View className="flex-1">
                 {/* Search Input */}
-                <View className="flex-row items-center bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 mb-3">
+                <View className="flex-row items-center bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 mb-3">
                   <Feather name="search" size={16} color={iconMuted} />
                   <TextInput
                     value={titleSearchQuery}
@@ -1047,10 +1042,10 @@ export default function CurrentlyWatchingScreen() {
                             activeOpacity={isAddable ? 0.7 : 1}
                             disabled={!isAddable}
                             onPress={() => isAddable && handleSelectAnime(anime)}
-                            className={`flex-row p-2.5 rounded-xl border ${
+                            className={`flex-row p-3 rounded-xl ${
                               isAddable
-                                ? "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700"
-                                : "bg-slate-100/50 dark:bg-slate-900/30 border-slate-200/50 dark:border-slate-800 opacity-60"
+                                ? "bg-slate-100/70 dark:bg-slate-900/60"
+                                : "bg-slate-100/40 dark:bg-slate-900/30 opacity-60"
                             } items-center`}
                           >
                             {anime.coverImageUrl ? (
@@ -1089,28 +1084,28 @@ export default function CurrentlyWatchingScreen() {
                               <View className="flex-row items-center mt-1.5 flex-wrap gap-1.5">
                                 {/* Airing Status Badge */}
                                 {anime.status === "Currently Airing" && (
-                                  <View className="bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded border border-emerald-200 dark:border-emerald-800/60">
+                                  <View className="bg-emerald-50 dark:bg-emerald-950/40 px-1.5 py-0.5 rounded">
                                     <Text className="text-[9px] font-bold text-emerald-700 dark:text-emerald-400">
                                       Airing
                                     </Text>
                                   </View>
                                 )}
                                 {anime.status === "Finished Airing" && (
-                                  <View className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
+                                  <View className="bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
                                     <Text className="text-[9px] font-bold text-slate-600 dark:text-slate-300">
                                       Finished
                                     </Text>
                                   </View>
                                 )}
                                 {anime.status === "On Hiatus" && (
-                                  <View className="bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-200 dark:border-amber-800/60">
+                                  <View className="bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded">
                                     <Text className="text-[9px] font-bold text-amber-700 dark:text-amber-400">
                                       Hiatus
                                     </Text>
                                   </View>
                                 )}
                                 {!isAddable && (
-                                  <View className="bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded border border-rose-200 dark:border-rose-800/60 flex-row items-center">
+                                  <View className="bg-rose-50 dark:bg-rose-950/40 px-1.5 py-0.5 rounded flex-row items-center">
                                     <Feather name="lock" size={8} color="#e11d48" />
                                     <Text className="text-[9px] font-bold text-rose-700 dark:text-rose-400 ml-0.5">
                                       {anime.status}
@@ -1175,7 +1170,7 @@ export default function CurrentlyWatchingScreen() {
                 contentContainerStyle={{ paddingBottom: 16 }}
               >
                 {/* Warning Banner */}
-                <View className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-lg p-3 mb-3">
+                <View className="bg-amber-50 dark:bg-amber-950/40 rounded-lg p-3 mb-3">
                   <View className="flex-row items-center mb-1">
                     <Feather name="alert-triangle" size={14} color="#d97706" />
                     <Text className="text-xs font-bold text-amber-800 dark:text-amber-300 ml-1.5">
@@ -1188,7 +1183,7 @@ export default function CurrentlyWatchingScreen() {
                 </View>
 
                 {/* Selected Anime Card */}
-                <View className="bg-slate-50 dark:bg-slate-900/60 rounded-xl p-3 border border-slate-200 dark:border-slate-700 mb-3 flex-row items-center">
+                <View className="bg-slate-100/70 dark:bg-slate-900/60 rounded-xl p-3 mb-3 flex-row items-center">
                   {selectedAnime.coverImageUrl ? (
                     <Image
                       source={{ uri: selectedAnime.coverImageUrl }}
@@ -1221,7 +1216,7 @@ export default function CurrentlyWatchingScreen() {
                       onChangeText={setAddTitleDateInput}
                       placeholder="YYYY-MM-DD"
                       placeholderTextColor={iconMuted}
-                      className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                      className="bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
                       keyboardType="numbers-and-punctuation"
                     />
                   </View>
@@ -1248,7 +1243,7 @@ export default function CurrentlyWatchingScreen() {
                       onChangeText={setAddTitleTimeInput}
                       placeholder="HH:mm"
                       placeholderTextColor={iconMuted}
-                      className="bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
+                      className="bg-slate-100 dark:bg-slate-900 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white font-mono"
                       keyboardType="numbers-and-punctuation"
                     />
                   </View>
@@ -1259,7 +1254,7 @@ export default function CurrentlyWatchingScreen() {
                   <TouchableOpacity
                     onPress={() => setSelectedAnime(null)}
                     disabled={isSubmittingNewTitle}
-                    className="flex-1 py-2.5 rounded-lg border border-slate-300 dark:border-slate-600 items-center justify-center"
+                    className="flex-1 py-2.5 rounded-lg bg-slate-100 dark:bg-slate-700 items-center justify-center"
                   >
                     <Text className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                       Back
@@ -1284,7 +1279,7 @@ export default function CurrentlyWatchingScreen() {
 
       {/* 5-Second Undo Toast */}
       {undoToast && (
-        <View className="absolute bottom-6 left-4 right-4 z-50 bg-slate-900 dark:bg-white border border-slate-800 dark:border-slate-200 rounded-xl shadow-2xl overflow-hidden">
+        <View className="absolute bottom-6 left-4 right-4 z-50 bg-slate-900 dark:bg-white rounded-xl shadow-2xl overflow-hidden">
           <View className="flex-row items-center justify-between p-3.5">
             <View className="flex-row items-center flex-1 pr-2">
               <Ionicons name="checkmark-circle" size={20} color="#10B981" />

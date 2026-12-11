@@ -93,8 +93,8 @@ export default function LogsScreen() {
   const visibleItems = sortedItems.slice(0, visibleCount);
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         <View className="flex-row items-center">
           <Feather
             name="list"
@@ -110,7 +110,7 @@ export default function LogsScreen() {
           activeOpacity={0.7}
           onPress={syncWithCloud}
           disabled={syncStatus === "syncing"}
-          className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+          className="w-8 h-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700"
         >
           {syncStatus === "syncing" && (
             <SpinningSyncIcon size={14} color={iconMuted} />
@@ -156,7 +156,7 @@ export default function LogsScreen() {
             </Text>
           </TouchableOpacity>
 
-          <View className="flex-row items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 mb-4 shadow-sm">
+          <View className="flex-row items-center bg-white dark:bg-slate-800 rounded-lg px-3 py-2 mb-4 shadow-sm">
             <Feather name="search" size={16} color={iconMuted} />
             <TextInput
               className="flex-1 ml-2 text-sm text-slate-900 dark:text-white"
@@ -180,7 +180,7 @@ export default function LogsScreen() {
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={toggleSort}
-                className="flex-row items-center bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded"
+                className="flex-row items-center bg-slate-200/70 dark:bg-slate-700 px-2 py-1 rounded"
               >
                 <Text className="text-sm font-bold text-slate-900 dark:text-white">
                   {sortOrder}
@@ -195,7 +195,7 @@ export default function LogsScreen() {
             </View>
           </View>
 
-          <View className="flex-row items-center mt-3 px-2.5 py-1.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80">
+          <View className="flex-row items-center mt-3 px-3 py-2 rounded-lg bg-slate-200/60 dark:bg-slate-800/80">
             <Feather name="info" size={13} color={iconMuted} />
             <Text className="ml-1.5 text-xs text-slate-500 dark:text-slate-400 flex-1">
               Showing your 100 most recent logs. Older watch history is still safely saved.
@@ -203,11 +203,11 @@ export default function LogsScreen() {
           </View>
         </View>
 
-        <View className="gap-y-1">
+        <View className="gap-y-2">
           {isLoadingEmpty ? (
             [1, 2, 3, 4, 5, 6].map((key) => (
-              <View key={key} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden opacity-60">
-                <View className="flex-row items-center justify-between py-3 px-3 border-b border-slate-100 dark:border-slate-700/50">
+              <View key={key} className="bg-white dark:bg-slate-800 rounded-lg shadow-sm overflow-hidden opacity-60">
+                <View className="flex-row items-center justify-between py-3 px-3 border-b border-slate-400/20 dark:border-slate-500/20">
                   <View className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-2/3" />
                   <View className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700" />
                 </View>
@@ -218,7 +218,7 @@ export default function LogsScreen() {
             ))
           ) : sortedItems.length === 0 ? (
             <View className="items-center justify-center pt-16 pb-8 px-4">
-              <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4 border border-slate-200 dark:border-slate-700">
+              <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4">
                 <Feather name={searchQuery ? "search" : "clipboard"} size={32} color={iconMuted} />
               </View>
               <Text className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-2 text-center">
@@ -234,9 +234,9 @@ export default function LogsScreen() {
             visibleItems.map((item) => (
               <View
                 key={item.id}
-                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden"
+                className="bg-white dark:bg-slate-800 rounded-lg shadow-sm overflow-hidden"
               >
-                <View className="flex-row items-center justify-between py-2 px-3 border-b border-slate-200 dark:border-slate-700">
+                <View className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20">
                   <View className="flex-1 pr-4">
                     <Text
                       className="text-sm font-bold text-slate-900 dark:text-white"
@@ -248,7 +248,7 @@ export default function LogsScreen() {
                   <TouchableOpacity
                     activeOpacity={0.7}
                     onPress={() => router.push({ pathname: "/title/[id]", params: { id: item.id, title: item.title } })}
-                    className="w-8 h-8 rounded-full bg-slate-100/70 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 items-center justify-center"
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center"
                   >
                     <Feather
                       name="arrow-up-right"
@@ -259,7 +259,7 @@ export default function LogsScreen() {
                 </View>
 
                 <View className="flex-row">
-                  <View className="flex-1 py-2 px-3 justify-center bg-slate-50/50 dark:bg-slate-800">
+                  <View className="flex-1 px-3 py-3 justify-center bg-slate-50/50 dark:bg-slate-800">
                     <Text className="text-sm text-slate-500 dark:text-slate-400">
                       <Text className="font-bold text-slate-900 dark:text-white">
                         Episode {item.currentEpisode}
@@ -286,7 +286,7 @@ export default function LogsScreen() {
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={() => setVisibleCount((prev) => prev + 20)}
-                className="px-6 py-3 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex-row items-center"
+                className="px-6 py-3 rounded-full bg-white dark:bg-slate-800 shadow-sm flex-row items-center"
               >
                 <Feather name="chevron-down" size={16} color={primaryColor} />
                 <Text className="ml-2 text-sm font-bold text-slate-900 dark:text-white">

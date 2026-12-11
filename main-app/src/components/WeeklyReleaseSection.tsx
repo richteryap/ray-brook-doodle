@@ -123,7 +123,7 @@ export function WeeklyReleaseSection({
       {dayGroups.length === 0 &&
       activeShows.length > 0 &&
       (!isHydrated || isSyncing) ? (
-        <View className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm px-4 py-6 items-center justify-center">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm px-3 py-6 items-center justify-center">
           <LoadingSpinner size="md" color={primaryColor} variant="dots" />
           <Text className="text-xs font-medium text-slate-500 dark:text-slate-400 mt-3">
             Checking airing schedules...
@@ -131,7 +131,7 @@ export function WeeklyReleaseSection({
         </View>
       ) : dayGroups.length === 0 && isOffline && activeShows.length > 0 ? (
         /* State 2: Offline with no cached items */
-        <View className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm px-4 py-5 flex-row items-center justify-center">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm px-3 py-5 flex-row items-center justify-center">
           <Ionicons name="cloud-offline-outline" size={18} color={iconMuted} />
           <Text className="text-xs font-medium text-slate-500 dark:text-slate-400 ml-2">
             Offline — connect to load weekly release times.
@@ -139,7 +139,7 @@ export function WeeklyReleaseSection({
         </View>
       ) : dayGroups.length === 0 ? (
         /* State 3: Empty (0 airing shows in Currently Watching) */
-        <View className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm px-4 py-5 items-center">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm px-3 py-5 items-center">
           <Text className="text-sm font-semibold text-slate-700 dark:text-slate-200">
             No airing shows in Currently Watching
           </Text>
@@ -153,9 +153,9 @@ export function WeeklyReleaseSection({
           {dayGroups.map((group) => (
             <View
               key={group.dayOfWeek}
-              className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden mb-3"
+              className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm overflow-hidden mb-3"
             >
-              <View className="px-3.5 py-2 border-b border-slate-100 dark:border-slate-700/70 flex-row items-center justify-between">
+              <View className="px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20 flex-row items-center justify-between">
                 {group.isToday ? (
                   <View className="bg-slate-900 dark:bg-white px-2.5 py-0.5 rounded-full">
                     <Text className="text-xs font-bold text-white dark:text-slate-900">
@@ -184,9 +184,9 @@ export function WeeklyReleaseSection({
                       params: { id: item.showId, title: item.showName },
                     })
                   }
-                  className={`px-3.5 py-3 flex-row items-center justify-between ${
+                  className={`px-3 py-3 flex-row items-center justify-between ${
                     idx > 0
-                      ? "border-t border-slate-100 dark:border-slate-700/60"
+                      ? "border-t border-slate-400/20 dark:border-slate-500/20"
                       : ""
                   }`}
                 >

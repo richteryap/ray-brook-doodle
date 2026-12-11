@@ -91,9 +91,9 @@ export default function TitleDetailsScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
       {/* Top Header matching app convention with purple header logo */}
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         <View className="flex-row items-center">
           <Feather name="tv" size={24} color="#A855F7" />
           <Text className="text-slate-900 dark:text-white ml-2.5 text-lg font-bold">
@@ -105,7 +105,7 @@ export default function TitleDetailsScreen() {
           activeOpacity={0.7}
           onPress={syncWithCloud}
           disabled={syncStatus === "syncing"}
-          className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+          className="w-8 h-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700"
         >
           {syncStatus === "syncing" && <SpinningSyncIcon size={14} color={iconMuted} />}
           {syncStatus === "synced" && (
@@ -145,7 +145,7 @@ export default function TitleDetailsScreen() {
         </View>
       ) : errorState === "offline" ? (
         <View className="flex-1 items-center justify-center px-6">
-          <View className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-500/10 items-center justify-center mb-4 border border-red-200 dark:border-red-500/20">
+          <View className="w-20 h-20 rounded-full bg-red-50 dark:bg-red-500/10 items-center justify-center mb-4">
             <Ionicons name="cloud-offline-outline" size={36} color="#ef4444" />
           </View>
           <Text className="text-xl font-bold text-slate-900 dark:text-white mb-2 text-center">
@@ -165,7 +165,7 @@ export default function TitleDetailsScreen() {
         </View>
       ) : errorState ? (
         <View className="flex-1 items-center justify-center px-6">
-          <View className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 items-center justify-center mb-4 border border-slate-200 dark:border-slate-700">
+          <View className="w-20 h-20 rounded-full bg-slate-200/60 dark:bg-slate-800 items-center justify-center mb-4">
             <Feather name="alert-circle" size={36} color={iconMuted} />
           </View>
           <Text className="text-lg font-bold text-slate-900 dark:text-white mb-2 text-center">
@@ -199,7 +199,7 @@ export default function TitleDetailsScreen() {
         >
           {/* Cache Status Banner */}
           {isFromCache && (
-            <View className="flex-row items-center justify-center bg-slate-100 dark:bg-slate-800 rounded-lg py-1.5 px-3 mb-3 border border-slate-200 dark:border-slate-700">
+            <View className="flex-row items-center justify-center bg-slate-200/60 dark:bg-slate-800 rounded-lg py-1.5 px-3 mb-3">
               <Feather name="hard-drive" size={12} color={iconMuted} />
               <Text className="text-[11px] text-slate-600 dark:text-slate-300 ml-1.5 font-medium">
                 Offline Cache Active (5-week countdown refreshed)
@@ -208,7 +208,7 @@ export default function TitleDetailsScreen() {
           )}
 
           {/* Hero Card */}
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 mb-3">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 shadow-sm mb-3">
             <View className="flex-row">
               {animeData.coverImageUrl ? (
                 <Image
@@ -217,7 +217,7 @@ export default function TitleDetailsScreen() {
                   resizeMode="cover"
                 />
               ) : (
-                <View className="w-28 h-40 rounded-xl bg-slate-100 dark:bg-slate-700 mr-4 items-center justify-center border border-slate-200 dark:border-slate-600">
+                <View className="w-28 h-40 rounded-xl bg-slate-100 dark:bg-slate-700 mr-4 items-center justify-center">
                   <Feather name="film" size={28} color={iconMuted} />
                 </View>
               )}
@@ -254,13 +254,13 @@ export default function TitleDetailsScreen() {
                 <View className="gap-y-1.5 mt-2">
                   <View className="flex-row items-center flex-wrap gap-1.5">
                     {animeData.format ? (
-                      <View className="px-2.5 py-0.5 rounded-md border bg-slate-900 dark:bg-white border-slate-900 dark:border-white">
+                      <View className="px-2.5 py-0.5 rounded-md bg-slate-900 dark:bg-white">
                         <Text className="text-[11px] font-bold text-white dark:text-slate-900">
                           {animeData.format}
                         </Text>
                       </View>
                     ) : null}
-                    <View className="px-2.5 py-0.5 rounded-md border bg-slate-100 dark:bg-slate-700 border-slate-200 dark:border-slate-600">
+                    <View className="px-2.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700">
                       <Text className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
                         {animeData.status}
                       </Text>
@@ -279,9 +279,9 @@ export default function TitleDetailsScreen() {
           </View>
 
           {/* Broadcast & Production Information */}
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 mb-3 gap-y-3">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden shadow-sm mb-3">
             {animeData.format ? (
-              <View className="flex-row items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/50">
+              <View className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20">
                 <View className="flex-row items-center">
                   <Feather name="layers" size={16} color={iconMuted} />
                   <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">
@@ -295,7 +295,7 @@ export default function TitleDetailsScreen() {
             ) : null}
 
             {animeData.premiered ? (
-              <View className="flex-row items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/50">
+              <View className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20">
                 <View className="flex-row items-center">
                   <Feather name="compass" size={16} color={iconMuted} />
                   <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">
@@ -308,7 +308,7 @@ export default function TitleDetailsScreen() {
               </View>
             ) : null}
 
-            <View className="flex-row items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/50">
+            <View className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20">
               <View className="flex-row items-center">
                 <Feather name="video" size={16} color={iconMuted} />
                 <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">
@@ -320,7 +320,7 @@ export default function TitleDetailsScreen() {
               </Text>
             </View>
 
-            <View className="flex-row items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/50">
+            <View className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20">
               <View className="flex-row items-center">
                 <Feather name="book-open" size={16} color={iconMuted} />
                 <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">
@@ -332,7 +332,7 @@ export default function TitleDetailsScreen() {
               </Text>
             </View>
 
-            <View className="flex-row items-center justify-between">
+            <View className="flex-row items-center justify-between px-3 py-3">
               <View className="flex-row items-center">
                 <Feather name="calendar" size={16} color={iconMuted} />
                 <Text className="text-xs font-semibold text-slate-500 dark:text-slate-400 ml-2">
@@ -347,7 +347,7 @@ export default function TitleDetailsScreen() {
 
           {/* Genres Chips */}
           {animeData.genres && animeData.genres.length > 0 && (
-            <View className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 mb-3">
+            <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 shadow-sm mb-3">
               <Text className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5">
                 Genres & Themes
               </Text>
@@ -355,7 +355,7 @@ export default function TitleDetailsScreen() {
                 {animeData.genres.map((genre) => (
                   <View
                     key={genre}
-                    className="bg-slate-100 dark:bg-slate-700/80 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-600"
+                    className="bg-slate-100 dark:bg-slate-700/80 px-3 py-1 rounded-full"
                   >
                     <Text className="text-xs font-semibold text-slate-700 dark:text-slate-300">
                       {genre}
@@ -367,7 +367,7 @@ export default function TitleDetailsScreen() {
           )}
 
           {/* Synopsis */}
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-700">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 shadow-sm">
             <Text className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-2.5">
               Synopsis
             </Text>

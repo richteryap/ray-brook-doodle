@@ -90,12 +90,12 @@ export default function RegisterScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 w-full h-full bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 w-full h-full bg-slate-100 dark:bg-slate-900">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1 w-full h-full justify-center items-center p-5 bg-slate-50 dark:bg-slate-900"
+        className="flex-1 w-full h-full justify-center items-center p-5 bg-slate-100 dark:bg-slate-900"
       >
-        <View className="w-full max-w-sm bg-white dark:bg-slate-800 p-7 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="w-full max-w-sm bg-white dark:bg-slate-800 p-7 rounded-[32px] shadow-sm">
           <View className="items-center mb-6">
             <Text className="text-3xl font-bold text-slate-900 dark:text-white mb-2">
               Register
@@ -106,7 +106,7 @@ export default function RegisterScreen() {
           </View>
 
           {authError ? (
-            <View className="bg-red-50 dark:bg-red-500/10 p-3 rounded-xl border border-red-100 dark:border-red-500/20 mb-4 flex-row items-center">
+            <View className="bg-red-50 dark:bg-red-500/10 p-3 rounded-xl mb-4 flex-row items-center">
               <Feather name="alert-circle" size={16} color="#ef4444" />
               <Text className="ml-2 text-sm text-red-600 dark:text-red-400 flex-1">
                 {authError}
@@ -115,7 +115,7 @@ export default function RegisterScreen() {
           ) : null}
 
           {authSuccess ? (
-            <View className="bg-emerald-50 dark:bg-emerald-500/10 p-3 rounded-xl border border-emerald-100 dark:border-emerald-500/20 mb-4 flex-row items-center">
+            <View className="bg-emerald-50 dark:bg-emerald-500/10 p-3 rounded-xl mb-4 flex-row items-center">
               <Feather name="check-circle" size={16} color="#10b981" />
               <Text className="ml-2 text-sm text-emerald-600 dark:text-emerald-400 flex-1">
                 {authSuccess}

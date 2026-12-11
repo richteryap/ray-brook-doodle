@@ -32,9 +32,9 @@ export default function HowToUseScreen() {
   }, []);
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
       {/* Top Header */}
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         <View className="flex-row items-center">
           <Ionicons
             name="help-circle"
@@ -83,7 +83,7 @@ export default function HowToUseScreen() {
         </View>
 
         {/* Welcome Hero Card */}
-        <View className="bg-white dark:bg-slate-800 rounded-2xl p-5 mb-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 mb-4 shadow-sm">
           <Text className="text-xl font-bold text-slate-900 dark:text-white mb-1.5">
             Welcome to Ray Brook 🎬
           </Text>
@@ -95,7 +95,7 @@ export default function HowToUseScreen() {
         </View>
 
         {/* Section 1: Browser Extension */}
-        <View className="bg-white dark:bg-slate-800 rounded-2xl p-5 mb-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 mb-4 shadow-sm">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-base font-bold text-slate-900 dark:text-white">
               Browser Extension
@@ -108,7 +108,7 @@ export default function HowToUseScreen() {
           </View>
 
           {/* Pin Extension Callout */}
-          <View className="bg-amber-50 dark:bg-amber-500/10 border border-amber-200/80 dark:border-amber-500/20 rounded-xl p-3.5 mb-4 flex-row items-start">
+          <View className="bg-amber-50 dark:bg-amber-500/10 rounded-xl p-3 mb-4 flex-row items-start">
             <Ionicons name="pin" size={18} color="#f59e0b" className="mt-0.5" />
             <View className="ml-2.5 flex-1">
               <Text className="text-xs font-bold text-amber-900 dark:text-amber-300 mb-0.5">
@@ -197,7 +197,7 @@ export default function HowToUseScreen() {
         </View>
 
         {/* Section 2: Bookmarklet */}
-        <View className="bg-white dark:bg-slate-800 rounded-2xl p-5 mb-4 shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 mb-4 shadow-sm">
           <View className="flex-row items-center justify-between mb-2">
             <Text className="text-base font-bold text-slate-900 dark:text-white">
               Bookmarklet
@@ -238,7 +238,7 @@ export default function HowToUseScreen() {
         </View>
 
         {/* Section 3: Features */}
-        <View className="bg-white dark:bg-slate-800 rounded-2xl p-5 mb-2 shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl p-3 mb-2 shadow-sm">
           <Text className="text-base font-bold text-slate-900 dark:text-white mb-3">
             Features
           </Text>

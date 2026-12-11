@@ -346,9 +346,9 @@ export default function LibraryScreen() {
   const isLoadingEmpty = syncStatus === "syncing" && items.length === 0;
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
       {/* Top Header */}
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         {isSelectionMode ? (
           <View className="flex-row items-center justify-between flex-1">
             <View className="flex-row items-center">
@@ -378,7 +378,7 @@ export default function LibraryScreen() {
               <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={openAddTitleModal}
-                className="px-3 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 flex-row items-center mr-2"
+                className="px-3 py-1.5 rounded-lg bg-teal-500/10 dark:bg-teal-400/15 flex-row items-center mr-2"
               >
                 <Feather name="plus" size={14} color="#2DD4BF" />
                 <Text className="text-xs font-bold text-teal-700 dark:text-teal-300 ml-1">
@@ -390,7 +390,7 @@ export default function LibraryScreen() {
                 activeOpacity={0.7}
                 onPress={syncWithCloud}
                 disabled={syncStatus === "syncing"}
-                className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
+                className="w-8 h-8 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700"
               >
                 {syncStatus === "syncing" && (
                   <SpinningSyncIcon size={14} color={iconMuted} />
@@ -411,7 +411,7 @@ export default function LibraryScreen() {
       </View>
 
       {/* SectionList hosting RefreshControl and Header */}
-      <View className="flex-1 px-8">
+      <View className="flex-1 px-4">
         <SectionList
           sections={groupedData}
           keyExtractor={(item) => item.id}
@@ -439,7 +439,7 @@ export default function LibraryScreen() {
                 <Text className="ml-1 text-sm font-semibold text-slate-900 dark:text-white">Back</Text>
               </TouchableOpacity>
 
-              <View className="flex-row items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 mb-2 shadow-sm">
+              <View className="flex-row items-center bg-white dark:bg-slate-800 rounded-lg px-3 py-2 mb-2 shadow-sm">
                 <Feather name="search" size={16} color={iconMuted} />
                 <TextInput
                   className="flex-1 ml-2 text-sm text-slate-900 dark:text-white"
@@ -462,13 +462,13 @@ export default function LibraryScreen() {
                 {[1, 2, 3, 4, 5].map((key) => (
                   <View
                     key={key}
-                    className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden h-[60px] opacity-60 rounded-lg mb-2"
+                    className="bg-white dark:bg-slate-800 shadow-sm overflow-hidden h-[60px] opacity-60 rounded-lg mb-2"
                   />
                 ))}
               </View>
             ) : (
               <View className="items-center justify-center pt-16 pb-8 px-4">
-                <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4 border border-slate-200 dark:border-slate-700">
+                <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4">
                   <Feather name={searchQuery ? "search" : "book"} size={32} color={iconMuted} />
                 </View>
                 <Text className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-2 text-center">
@@ -494,7 +494,7 @@ export default function LibraryScreen() {
             )
           }
           renderSectionHeader={({ section: { title } }) => (
-            <View className="bg-slate-50/95 dark:bg-slate-900/95 pt-2 pb-1">
+            <View className="bg-slate-100/95 dark:bg-slate-900/95 pt-2 pb-1">
               <Text className="text-lg font-bold text-slate-900 dark:text-white px-1">
                 {title}
               </Text>
@@ -508,10 +508,10 @@ export default function LibraryScreen() {
                 activeOpacity={0.7}
                 onLongPress={() => handleLongPress(item.id)}
                 onPress={() => handlePress(item.id, item.title)}
-                className={`bg-white dark:bg-slate-800 border shadow-sm flex-row items-center justify-between px-3 py-3 mb-1.5 rounded-lg ${
+                className={`bg-white dark:bg-slate-800 shadow-sm flex-row items-center justify-between px-3 py-3 mb-2 rounded-lg ${
                   isSelected
-                    ? "border-teal-500 bg-teal-50/30 dark:bg-teal-950/20"
-                    : "border-slate-200 dark:border-slate-700"
+                    ? "border-2 border-teal-500 dark:border-teal-400 bg-teal-50/30 dark:bg-teal-950/20"
+                    : ""
                 }`}
               >
                 {isSelectionMode && (
@@ -534,7 +534,7 @@ export default function LibraryScreen() {
                 </View>
 
                 {item.type ? (
-                  <View className="bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded border border-slate-200 dark:border-slate-600">
+                  <View className="bg-slate-100 dark:bg-slate-700 px-2 py-1 rounded">
                     <Text className="text-xs font-bold text-slate-700 dark:text-slate-300">
                       {item.type}
                     </Text>
@@ -548,7 +548,7 @@ export default function LibraryScreen() {
 
       {/* Floating Action Bar in Selection Mode (Unarchive) */}
       {isSelectionMode && selectedIds.size > 0 && (
-        <View className="absolute bottom-6 left-4 right-4 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 flex-row items-center justify-between z-40">
+        <View className="absolute bottom-6 left-4 right-4 bg-white dark:bg-slate-800 p-4 rounded-2xl shadow-xl flex-row items-center justify-between z-40">
           <View>
             <Text className="text-sm font-bold text-slate-900 dark:text-white">
               {selectedIds.size} Selected
@@ -570,7 +570,7 @@ export default function LibraryScreen() {
 
       {/* Floating 5-Second Undo Toast */}
       {undoToast && (
-        <View className="absolute bottom-6 left-4 right-4 bg-slate-900 dark:bg-slate-800 p-4 rounded-2xl shadow-2xl border border-slate-700 flex-row items-center justify-between z-50">
+        <View className="absolute bottom-6 left-4 right-4 bg-slate-900 dark:bg-slate-800 p-4 rounded-2xl shadow-2xl flex-row items-center justify-between z-50">
           <View className="flex-1 mr-3">
             <Text className="text-sm font-bold text-white" numberOfLines={1}>
               Added "{undoToast.showTitle}" to Library
@@ -603,9 +603,9 @@ export default function LibraryScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1 bg-black/60 items-center justify-center p-4"
         >
-          <View className="w-full max-w-sm h-[520px] max-h-[85%] bg-white dark:bg-slate-800 rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-700 flex-col">
+          <View className="w-full max-w-sm h-[520px] max-h-[85%] bg-white dark:bg-slate-800 rounded-3xl p-5 shadow-2xl flex-col">
             {/* Modal Header */}
-            <View className="flex-row items-center justify-between pb-3 mb-2 border-b border-slate-100 dark:border-slate-700">
+            <View className="flex-row items-center justify-between pb-3 mb-2 border-b border-slate-400/20 dark:border-slate-500/20">
               <View className="flex-row items-center">
                 <Ionicons name="library" size={20} color="#2DD4BF" />
                 <Text className="text-base font-bold text-slate-900 dark:text-white ml-2">
@@ -635,7 +635,7 @@ export default function LibraryScreen() {
             {!selectedAnime ? (
               /* STEP 1: Search AniList */
               <View className="flex-1 flex-col">
-                <View className="flex-row items-center bg-slate-100 dark:bg-slate-900 rounded-xl px-3 py-2 mb-3 border border-slate-200 dark:border-slate-700">
+                <View className="flex-row items-center bg-slate-100 dark:bg-slate-900 rounded-xl px-3 py-2 mb-3">
                   <Feather name="search" size={16} color={iconMuted} />
                   <TextInput
                     value={titleSearchQuery}
@@ -676,10 +676,10 @@ export default function LibraryScreen() {
                             key={anime.id}
                             activeOpacity={0.7}
                             onPress={() => handleSelectAnime(anime)}
-                            className={`p-2.5 rounded-xl border flex-row items-center justify-between ${
+                            className={`p-3 rounded-xl flex-row items-center justify-between ${
                               isFinished
-                                ? "bg-slate-50 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700"
-                                : "bg-slate-100/60 dark:bg-slate-900/30 border-slate-200/60 dark:border-slate-800 opacity-60"
+                                ? "bg-slate-100/70 dark:bg-slate-900/60"
+                                : "bg-slate-100/40 dark:bg-slate-900/30 opacity-60"
                             }`}
                           >
                             <View className="flex-row items-center flex-1 mr-2">
@@ -713,14 +713,14 @@ export default function LibraryScreen() {
                             </View>
 
                             {isFinished ? (
-                              <View className="bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-2 py-1 rounded-md flex-row items-center">
+                              <View className="bg-teal-50 dark:bg-teal-950/60 px-2 py-1 rounded-md flex-row items-center">
                                 <Feather name="check" size={10} color="#2DD4BF" />
                                 <Text className="text-[10px] font-bold text-teal-700 dark:text-teal-300 ml-1">
                                   Finished
                                 </Text>
                               </View>
                             ) : (
-                              <View className="bg-slate-200/80 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 px-2 py-1 rounded-md flex-row items-center">
+                              <View className="bg-slate-200/80 dark:bg-slate-800 px-2 py-1 rounded-md flex-row items-center">
                                 <Feather name="lock" size={10} color={iconMuted} />
                                 <Text className="text-[10px] font-bold text-slate-500 dark:text-slate-400 ml-1">
                                   {anime.status || "Ongoing"}
@@ -757,7 +757,7 @@ export default function LibraryScreen() {
                 contentContainerStyle={{ paddingBottom: 16 }}
               >
                 {/* Selected Anime Card */}
-                <View className="bg-slate-50 dark:bg-slate-900/60 rounded-xl p-3 border border-slate-200 dark:border-slate-700 mb-4 flex-row items-center">
+                <View className="bg-slate-100/70 dark:bg-slate-900/60 rounded-xl p-3 mb-4 flex-row items-center">
                   {selectedAnime.coverImageUrl ? (
                     <Image
                       source={{ uri: selectedAnime.coverImageUrl }}
@@ -780,7 +780,7 @@ export default function LibraryScreen() {
                           </Text>
                         </View>
                       )}
-                      <View className="bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-1.5 py-0.5 rounded">
+                      <View className="bg-teal-50 dark:bg-teal-950/60 px-1.5 py-0.5 rounded">
                         <Text className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
                           {selectedAnime.episodes ? `${selectedAnime.episodes} Episodes` : "Finished"}
                         </Text>
@@ -793,7 +793,7 @@ export default function LibraryScreen() {
                 </View>
 
                 {/* Info Notice */}
-                <View className="bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800/50 rounded-xl p-3 mb-6">
+                <View className="bg-teal-50/60 dark:bg-teal-950/30 rounded-xl p-3 mb-6">
                   <View className="flex-row items-center mb-1">
                     <Feather name="info" size={14} color="#2DD4BF" />
                     <Text className="text-xs font-bold text-teal-800 dark:text-teal-300 ml-1.5">
@@ -827,7 +827,7 @@ export default function LibraryScreen() {
                   <TouchableOpacity
                     onPress={() => handleSaveNewTitle(true)}
                     disabled={isSubmittingNewTitle}
-                    className="w-full py-2.5 bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 rounded-xl items-center justify-center shadow-sm"
+                    className="w-full py-2.5 bg-teal-500/10 dark:bg-teal-400/15 rounded-xl items-center justify-center shadow-sm"
                   >
                     <View className="flex-row items-center">
                       <Feather name="plus" size={15} color="#2DD4BF" />

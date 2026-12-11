@@ -45,8 +45,8 @@ export default function Index() {
   }, [router]);
 
   return (
-    <View className="flex-1 items-center justify-center bg-slate-50 dark:bg-slate-900">
-      <View className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 items-center justify-center overflow-hidden mb-4 shadow-sm border border-slate-200 dark:border-slate-700">
+    <View className="flex-1 items-center justify-center bg-slate-100 dark:bg-slate-900">
+      <View className="w-16 h-16 rounded-2xl bg-white dark:bg-slate-800 items-center justify-center overflow-hidden mb-4 shadow-sm">
         <Image
           source={require("../../assets/images/logo.png")}
           className="w-10 h-10 object-contain"

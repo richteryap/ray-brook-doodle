@@ -402,9 +402,9 @@ export default function AccountScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 w-full h-full bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 w-full h-full bg-slate-100 dark:bg-slate-900">
       {/* Top Header */}
-      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
+      <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-400/20 dark:border-slate-500/20 shadow-sm">
         <View className="flex-row items-center">
           <Feather name="user" size={24} color="#F97316" />
           <Text className="text-slate-900 dark:text-white ml-2.5 text-lg font-bold">
@@ -414,7 +414,7 @@ export default function AccountScreen() {
       </View>
 
       <ScrollView
-        className="flex-1 w-full h-full px-4 bg-slate-50 dark:bg-slate-900"
+        className="flex-1 w-full h-full px-4 bg-slate-100 dark:bg-slate-900"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 32 }}
       >
@@ -437,8 +437,8 @@ export default function AccountScreen() {
           </TouchableOpacity>
         </View>
 
-        <View className="bg-white dark:bg-slate-800 rounded-2xl p-6 items-center shadow-sm border border-slate-200 dark:border-slate-700 mb-2">
-          <View className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center mb-4 border border-slate-200 dark:border-slate-600">
+        <View className="bg-white dark:bg-slate-800 rounded-2xl p-6 items-center shadow-sm mb-2">
+          <View className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center mb-4">
             <Feather name="user" size={32} color={primaryColor} />
           </View>
           <Text className="text-xl font-bold text-slate-900 dark:text-white">
@@ -464,15 +464,15 @@ export default function AccountScreen() {
         </View>
 
         <View className="gap-y-2">
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-2 shadow-sm border border-slate-200 dark:border-slate-700">
-            <Text className="px-4 py-3 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <Text className="px-3 pt-3 pb-2 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
               Account
             </Text>
 
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => openEditModal("username")}
-              className="flex-row items-center justify-between px-4 py-3 border-b border-slate-50 dark:border-slate-700/50"
+              className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20"
             >
               <View className="flex-row items-center">
                 <Feather name="at-sign" size={18} color={iconMuted} />
@@ -491,7 +491,7 @@ export default function AccountScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => openEditModal("email")}
-              className="flex-row items-center justify-between px-4 py-3 border-b border-slate-50 dark:border-slate-700/50"
+              className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20"
             >
               <View className="flex-row items-center">
                 <Feather name="mail" size={18} color={iconMuted} />
@@ -510,7 +510,7 @@ export default function AccountScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={() => openEditModal("password")}
-              className="flex-row items-center justify-between px-4 py-3"
+              className="flex-row items-center justify-between px-3 py-3"
             >
               <View className="flex-row items-center">
                 <Feather name="lock" size={18} color={iconMuted} />
@@ -522,15 +522,15 @@ export default function AccountScreen() {
             </TouchableOpacity>
           </View>
 
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-2 shadow-sm border border-slate-200 dark:border-slate-700">
-            <Text className="px-4 py-3 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <Text className="px-3 pt-3 pb-2 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
               Preferences
             </Text>
 
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={handleThemeToggle}
-              className="flex-row items-center justify-between px-4 py-3 border-b border-slate-50 dark:border-slate-700/50"
+              className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20"
             >
               <View className="flex-row items-center">
                 <Feather
@@ -557,7 +557,7 @@ export default function AccountScreen() {
               activeOpacity={0.7}
               onPress={handleExportData}
               disabled={isExporting}
-              className="flex-row items-center justify-between px-4 py-3"
+              className="flex-row items-center justify-between px-3 py-3"
             >
               <View className="flex-row items-center">
                 <Feather name="database" size={18} color={iconMuted} />
@@ -569,12 +569,12 @@ export default function AccountScreen() {
             </TouchableOpacity>
           </View>
 
-          <View className="bg-white dark:bg-slate-800 rounded-2xl p-2 shadow-sm border border-slate-200 dark:border-slate-700">
-            <Text className="px-4 py-3 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+          <View className="bg-white dark:bg-slate-800 rounded-2xl overflow-hidden shadow-sm">
+            <Text className="px-3 pt-3 pb-2 text-xs font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
               Developer Settings
             </Text>
 
-            <View className="px-4 py-3">
+            <View className="px-3 py-3">
               <View className="flex-row items-center justify-between mb-2">
                 <View className="flex-row items-center">
                   <Feather name="key" size={18} color={iconMuted} />
@@ -592,7 +592,7 @@ export default function AccountScreen() {
                 </TouchableOpacity>
               </View>
 
-              <View className="flex-row items-center justify-between bg-slate-50 dark:bg-slate-900 rounded-xl p-3 border border-slate-100 dark:border-slate-700">
+              <View className="flex-row items-center justify-between bg-slate-100 dark:bg-slate-900 rounded-xl p-3">
                 <Text
                   className="flex-1 text-sm text-slate-600 dark:text-slate-300 font-mono"
                   numberOfLines={1}
@@ -613,10 +613,10 @@ export default function AccountScreen() {
                 activeOpacity={0.7}
                 onPress={handleRegenerateApiKey}
                 disabled={isRegenerating}
-                className={`mt-4 py-3 rounded-xl items-center border flex-row justify-center ${
+                className={`mt-4 py-3 rounded-xl items-center flex-row justify-center ${
                   isRegenerating
-                    ? "bg-red-50/50 dark:bg-red-500/5 border-red-100/50 dark:border-red-500/10"
-                    : "bg-red-50 dark:bg-red-500/10 border-red-100 dark:border-red-500/20"
+                    ? "bg-red-50/50 dark:bg-red-500/5"
+                    : "bg-red-50 dark:bg-red-500/10"
                 }`}
               >
                 {isRegenerating ? (
@@ -634,7 +634,7 @@ export default function AccountScreen() {
           <TouchableOpacity
             activeOpacity={0.7}
             onPress={handleLogout}
-            className="mt-1 bg-red-50 dark:bg-red-500/10 py-4 rounded-xl border border-red-100 dark:border-red-500/20 items-center justify-center flex-row"
+            className="mt-1 bg-red-50 dark:bg-red-500/10 py-4 rounded-xl items-center justify-center flex-row"
           >
             <Feather name="log-out" size={18} color="#ef4444" />
             <Text className="ml-2 text-sm font-bold text-red-500 dark:text-red-400">
@@ -664,7 +664,7 @@ export default function AccountScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1 w-full h-full justify-center items-center bg-black/50 p-5"
         >
-          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm border border-slate-200 dark:border-slate-700">
+          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm">
             <Text className="text-xl font-bold text-slate-900 dark:text-white mb-2 capitalize">
               Change {editType}
             </Text>
@@ -674,7 +674,7 @@ export default function AccountScreen() {
 
             {editType === "password" ? (
               <>
-                <View className="flex-row items-center border border-slate-200 dark:border-slate-700 rounded-xl mb-3 bg-slate-50 dark:bg-slate-900 px-4">
+                <View className="flex-row items-center rounded-xl mb-3 bg-slate-100 dark:bg-slate-900 px-4">
                   <TextInput
                     value={editValue}
                     onChangeText={setEditValue}
@@ -696,7 +696,7 @@ export default function AccountScreen() {
                   </TouchableOpacity>
                 </View>
 
-                <View className="flex-row items-center border border-slate-200 dark:border-slate-700 rounded-xl mb-6 bg-slate-50 dark:bg-slate-900 px-4">
+                <View className="flex-row items-center rounded-xl mb-6 bg-slate-100 dark:bg-slate-900 px-4">
                   <TextInput
                     value={confirmEditValue}
                     onChangeText={setConfirmEditValue}
@@ -728,7 +728,7 @@ export default function AccountScreen() {
                 }
                 placeholder={`New ${editType}`}
                 placeholderTextColor={isDark ? "#64748b" : "#94a3b8"}
-                className="text-base text-slate-900 dark:text-white py-3 px-4 border border-slate-200 dark:border-slate-700 rounded-xl mb-6 bg-slate-50 dark:bg-slate-900 bg-transparent"
+                className="text-base text-slate-900 dark:text-white py-3 px-4 rounded-xl mb-6 bg-slate-100 dark:bg-slate-900"
               />
             )}
 
@@ -766,7 +766,7 @@ export default function AccountScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1 w-full h-full justify-center items-center bg-black/50 p-5"
         >
-          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm border border-slate-200 dark:border-slate-700 items-center">
+          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm items-center">
             <View className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center mb-4">
               <Feather
                 name={

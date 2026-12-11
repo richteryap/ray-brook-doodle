@@ -214,14 +214,14 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView className="flex-1 w-full h-full bg-slate-50 dark:bg-slate-900">
+    <SafeAreaView className="flex-1 w-full h-full bg-slate-100 dark:bg-slate-900">
       <KeyboardAvoidingView
         behavior={Platform.OS === "ios" ? "padding" : "height"}
-        className="flex-1 w-full h-full justify-center items-center p-5 bg-slate-50 dark:bg-slate-900"
+        className="flex-1 w-full h-full justify-center items-center p-5 bg-slate-100 dark:bg-slate-900"
       >
-        <View className="w-full max-w-sm bg-white dark:bg-slate-800 p-7 rounded-[32px] shadow-sm border border-slate-200 dark:border-slate-700">
+        <View className="w-full max-w-sm bg-white dark:bg-slate-800 p-7 rounded-[32px] shadow-sm">
           {authError ? (
-            <View className="bg-red-50 dark:bg-red-500/10 p-3 rounded-xl border border-red-100 dark:border-red-500/20 mb-6 flex-row items-center">
+            <View className="bg-red-50 dark:bg-red-500/10 p-3 rounded-xl mb-6 flex-row items-center">
               <Feather name="alert-circle" size={16} color="#ef4444" />
               <Text className="ml-2 text-sm text-red-600 dark:text-red-400 flex-1">
                 {authError}
@@ -330,7 +330,7 @@ export default function LoginScreen() {
           ) : (
             <>
               <View className="items-center mb-8">
-                <View className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 items-center justify-center overflow-hidden mb-4 border border-slate-200 dark:border-slate-700">
+                <View className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 items-center justify-center overflow-hidden mb-4">
                   <Image
                     source={require("../../../assets/images/logo.png")}
                     className="w-10 h-10 object-contain"
@@ -450,7 +450,7 @@ export default function LoginScreen() {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           className="flex-1 w-full h-full justify-center items-center bg-black/50 p-5"
         >
-          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm border border-slate-200 dark:border-slate-700 items-center">
+          <View className="w-full max-w-sm bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-sm items-center">
             <View className="w-16 h-16 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center mb-4">
               <Feather name="mail" size={24} color={primaryColor} />
             </View>
