@@ -1,32 +1,42 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { hasOfflineAuth, supabase } from "../../lib/supabase";
 import { useSync } from "../../lib/SyncContext";
 
 export default function DashboardScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#6B7280";
 
   const [username, setUsername] = useState("Loading...");
   const [isAuthVerified, setIsAuthVerified] = useState(false);
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   const { syncStatus, syncWithCloud } = useSync();
+
+  const handleRefresh = async () => {
+    setIsPullRefreshing(true);
+    try {
+      await syncWithCloud();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -80,7 +90,7 @@ export default function DashboardScreen() {
   if (!isAuthVerified) {
     return (
       <SafeAreaView className="flex-1 items-center justify-center bg-slate-50 dark:bg-slate-900">
-        <ActivityIndicator size="large" color={primaryColor} />
+        <LoadingSpinner size="lg" color={primaryColor} variant="dots" />
       </SafeAreaView>
     );
   }
@@ -108,7 +118,7 @@ export default function DashboardScreen() {
             className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
           >
             {syncStatus === "syncing" && (
-              <Feather name="refresh-cw" size={14} color={iconMuted} />
+              <SpinningSyncIcon size={14} color={iconMuted} />
             )}
             {syncStatus === "synced" && (
               <Ionicons
@@ -147,10 +157,11 @@ export default function DashboardScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={syncStatus === "syncing"}
-            onRefresh={syncWithCloud}
+            refreshing={isPullRefreshing}
+            onRefresh={handleRefresh}
             tintColor={primaryColor}
             colors={[primaryColor]}
+            progressBackgroundColor={isDark ? "#1e293b" : "#ffffff"}
           />
         }
       >

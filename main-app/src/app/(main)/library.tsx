@@ -1,9 +1,9 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import NetInfo from "@react-native-community/netinfo";
 import { useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
   KeyboardAvoidingView,
@@ -15,10 +15,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { useSync } from "../../lib/SyncContext";
 import {
   AniListSearchResult,
@@ -43,10 +43,11 @@ interface UndoToastState {
 
 export default function LibraryScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
 
   const {
     libraryShows,
@@ -57,6 +58,15 @@ export default function LibraryScreen() {
     undoAddTitleToLibrary,
     unarchiveToWatching,
   } = useSync();
+
+  const handleRefresh = async () => {
+    setIsPullRefreshing(true);
+    try {
+      await syncWithCloud();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState("");
   const [items, setItems] = useState<LibraryItem[]>([]);
@@ -383,7 +393,7 @@ export default function LibraryScreen() {
                 className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
               >
                 {syncStatus === "syncing" && (
-                  <Feather name="refresh-cw" size={14} color={iconMuted} />
+                  <SpinningSyncIcon size={14} color={iconMuted} />
                 )}
                 {syncStatus === "synced" && (
                   <Ionicons name="cloud-done-outline" size={16} color={primaryColor} />
@@ -411,10 +421,11 @@ export default function LibraryScreen() {
           stickySectionHeadersEnabled={true}
           refreshControl={
             <RefreshControl
-              refreshing={syncStatus === "syncing"}
-              onRefresh={syncWithCloud}
+              refreshing={isPullRefreshing}
+              onRefresh={handleRefresh}
               tintColor={primaryColor}
               colors={[primaryColor]}
+              progressBackgroundColor={isDark ? "#1e293b" : "#ffffff"}
             />
           }
           ListHeaderComponent={
@@ -644,7 +655,7 @@ export default function LibraryScreen() {
 
                 {isSearchingTitles ? (
                   <View className="py-10 items-center justify-center">
-                    <ActivityIndicator size="small" color="#2DD4BF" />
+                    <LoadingSpinner size="md" color="#2DD4BF" variant="dots" />
                     <Text className="text-xs text-slate-500 dark:text-slate-400 mt-2">
                       Searching AniList...
                     </Text>
@@ -802,7 +813,7 @@ export default function LibraryScreen() {
                     className="w-full py-3 bg-teal-500 rounded-xl items-center justify-center shadow-sm"
                   >
                     {isSubmittingNewTitle ? (
-                      <ActivityIndicator size="small" color="#ffffff" />
+                      <LoadingSpinner size="sm" color="#ffffff" variant="ring" />
                     ) : (
                       <View className="flex-row items-center">
                         <Feather name="archive" size={16} color="#ffffff" />

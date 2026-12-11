@@ -1,11 +1,11 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useEffect } from "react";
 import {
   ScrollView,
   Text,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -13,7 +13,7 @@ import { hasOfflineAuth, supabase } from "../../lib/supabase";
 
 export default function HowToUseScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
@@ -269,7 +269,7 @@ export default function HowToUseScreen() {
                   Currently Watching & Manual Logging
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Track in-progress shows, sort chronologically or alphabetically, and tap any title for full AniList details. Tap the <Text className="font-bold text-emerald-600 dark:text-emerald-400">+ Add Title</Text> button to search AniList and track a new series from Episode 1 (with automatic airing status verification). Tap the emerald <Text className="font-bold text-emerald-600 dark:text-emerald-400">+1</Text> button on any card for instant episode logging (verified against broadcast schedules to prevent unaired episode logs) with editable time and a 5-second undo rollback window. Long-press cards for multi-select bulk actions to Drop or move to Library.
+                  Track in-progress shows, sort chronologically or alphabetically, and tap any title for full AniList details. Tap the <Text className="font-bold text-red-600 dark:text-red-400">+ Add Title</Text> button to search AniList and track a new series from Episode 1 (with automatic airing status verification). Tap the <Text className="font-bold text-slate-900 dark:text-white">+1</Text> button on any card for instant episode logging (verified against broadcast schedules to prevent unaired episode logs) with editable time and a 5-second undo rollback window. Long-press cards for multi-select bulk actions to Drop or move to Library.
                 </Text>
               </View>
             </View>
@@ -299,7 +299,7 @@ export default function HowToUseScreen() {
                   Logs
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Complete chronological audit ledger of every episode streamed with exact timestamps and episode counts.
+                  Chronological history of your 100 most recent streamed episodes with exact timestamps and episode counts.
                 </Text>
               </View>
             </View>

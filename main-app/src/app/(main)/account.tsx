@@ -8,7 +8,6 @@ import { useRouter } from "expo-router";
 import { useColorScheme } from "nativewind";
 import { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
   Modal,
@@ -20,6 +19,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadingSpinner } from "../../components/LoadingSpinner";
 import { hasOfflineAuth, supabase } from "../../lib/supabase";
 import { useSync } from "../../lib/SyncContext";
 
@@ -406,7 +406,7 @@ export default function AccountScreen() {
       {/* Top Header */}
       <View className="flex-row items-center justify-between bg-white dark:bg-slate-800 px-4 py-4 border-b border-slate-200 dark:border-slate-700 shadow-sm">
         <View className="flex-row items-center">
-          <Feather name="user" size={24} color="#6366F1" />
+          <Feather name="user" size={24} color="#F97316" />
           <Text className="text-slate-900 dark:text-white ml-2.5 text-lg font-bold">
             Account
           </Text>
@@ -438,8 +438,8 @@ export default function AccountScreen() {
         </View>
 
         <View className="bg-white dark:bg-slate-800 rounded-2xl p-6 items-center shadow-sm border border-slate-200 dark:border-slate-700 mb-2">
-          <View className="w-20 h-20 rounded-full bg-indigo-50 dark:bg-indigo-500/10 items-center justify-center mb-4 border border-indigo-200 dark:border-indigo-500/20">
-            <Feather name="user" size={32} color="#6366F1" />
+          <View className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center mb-4 border border-slate-200 dark:border-slate-600">
+            <Feather name="user" size={32} color={primaryColor} />
           </View>
           <Text className="text-xl font-bold text-slate-900 dark:text-white">
             {username}
@@ -620,7 +620,7 @@ export default function AccountScreen() {
                 }`}
               >
                 {isRegenerating ? (
-                  <ActivityIndicator size="small" color="#ef4444" />
+                  <LoadingSpinner size="sm" color="#ef4444" variant="ring" />
                 ) : (
                   <Feather name="refresh-cw" size={14} color="#ef4444" />
                 )}

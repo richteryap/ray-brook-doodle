@@ -598,7 +598,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       episode: newEpisode,
       created_at: isoDate,
     };
-    const updatedLogs = [newLogEntry, ...logs.filter((l) => l.id !== logId)];
+    const updatedLogs = [newLogEntry, ...logs.filter((l) => l.id !== logId)].slice(0, 100);
 
     setActiveShows(updatedActiveShows);
     setLogs(updatedLogs);
@@ -804,7 +804,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       episode: 1,
       created_at: isoDate,
     };
-    const updatedLogs = [newLogEntry, ...logs.filter((l) => l.id !== logId)];
+    const updatedLogs = [newLogEntry, ...logs.filter((l) => l.id !== logId)].slice(0, 100);
 
     setActiveShows(updatedActiveShows);
     setLogs(updatedLogs);

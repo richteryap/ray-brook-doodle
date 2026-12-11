@@ -1,24 +1,24 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   RefreshControl,
   ScrollView,
   Text,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { AniListMediaData, getTitleDetails, normalizeTitle } from "../../lib/anilist";
 import { useSync } from "../../lib/SyncContext";
 
 export default function TitleDetailsScreen() {
   const router = useRouter();
   const { id, title: paramTitle } = useLocalSearchParams<{ id: string; title?: string }>();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
@@ -107,7 +107,7 @@ export default function TitleDetailsScreen() {
           disabled={syncStatus === "syncing"}
           className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
         >
-          {syncStatus === "syncing" && <Feather name="refresh-cw" size={14} color={iconMuted} />}
+          {syncStatus === "syncing" && <SpinningSyncIcon size={14} color={iconMuted} />}
           {syncStatus === "synced" && (
             <Ionicons name="cloud-done-outline" size={16} color={primaryColor} />
           )}
@@ -135,7 +135,7 @@ export default function TitleDetailsScreen() {
       {/* Main Body */}
       {loading ? (
         <View className="flex-1 items-center justify-center px-6">
-          <ActivityIndicator size="large" color={primaryColor} />
+          <LoadingSpinner size="lg" color={primaryColor} variant="dots" />
           <Text className="text-base font-bold text-slate-900 dark:text-white mt-4 text-center">
             Getting data from AniList...
           </Text>
@@ -193,6 +193,7 @@ export default function TitleDetailsScreen() {
               onRefresh={() => loadDetails(true)}
               tintColor={primaryColor}
               colors={[primaryColor]}
+              progressBackgroundColor={isDark ? "#1e293b" : "#ffffff"}
             />
           }
         >

@@ -1,11 +1,13 @@
 import { useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useEffect } from "react";
-import { ActivityIndicator, Image, View, useColorScheme } from "react-native";
+import { Image, View } from "react-native";
+import { LoadingSpinner } from "../components/LoadingSpinner";
 import { hasOfflineAuth, supabase } from "../lib/supabase";
 
 export default function Index() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
 
   useEffect(() => {
@@ -50,7 +52,7 @@ export default function Index() {
           className="w-10 h-10 object-contain"
         />
       </View>
-      <ActivityIndicator size="small" color={isDark ? "#f8fafc" : "#0f172a"} />
+      <LoadingSpinner size="md" color={isDark ? "#f8fafc" : "#0f172a"} variant="dots" />
     </View>
   );
 }

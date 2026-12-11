@@ -1,8 +1,8 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import { useColorScheme } from "nativewind";
 import { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Image,
   Modal,
@@ -11,11 +11,11 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useColorScheme,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import NetInfo from "@react-native-community/netinfo";
+import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { useSync } from "../../lib/SyncContext";
 import {
   searchAnimeTitles,
@@ -35,7 +35,7 @@ interface MediaItem {
 
 export default function CurrentlyWatchingScreen() {
   const router = useRouter();
-  const colorScheme = useColorScheme();
+  const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
@@ -53,6 +53,16 @@ export default function CurrentlyWatchingScreen() {
     undoManualLogNewTitle,
   } = useSync();
   const [items, setItems] = useState<MediaItem[]>([]);
+  const [isPullRefreshing, setIsPullRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    setIsPullRefreshing(true);
+    try {
+      await syncWithCloud();
+    } finally {
+      setIsPullRefreshing(false);
+    }
+  };
   const [sortOrder, setSortOrder] = useState<"Chronological" | "Alphabetical">("Chronological");
   const [isSelectionMode, setIsSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -574,10 +584,12 @@ export default function CurrentlyWatchingScreen() {
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={openAddTitleModal}
-              className="px-2.5 py-1.5 rounded-lg bg-emerald-500 active:bg-emerald-600 flex-row items-center shadow-xs"
+              className="px-3 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 flex-row items-center"
             >
-              <Feather name="plus" size={13} color="#ffffff" />
-              <Text className="ml-1 text-xs font-bold text-white">Add Title</Text>
+              <Feather name="plus" size={14} color="#EF4444" />
+              <Text className="text-xs font-bold text-red-700 dark:text-red-300 ml-1">
+                Add Title
+              </Text>
             </TouchableOpacity>
           )}
 
@@ -587,7 +599,7 @@ export default function CurrentlyWatchingScreen() {
             disabled={syncStatus === "syncing" || isSelectionMode}
             className="w-8 h-8 items-center justify-center rounded-full bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600"
           >
-            {syncStatus === "syncing" && <Feather name="refresh-cw" size={14} color={iconMuted} />}
+            {syncStatus === "syncing" && <SpinningSyncIcon size={14} color={iconMuted} />}
             {syncStatus === "synced" && <Ionicons name="cloud-done-outline" size={16} color={primaryColor} />}
             {syncStatus === "offline" && <Ionicons name="cloud-offline-outline" size={16} color="#ef4444" />}
             {syncStatus === "outdated" && <Ionicons name="cloud-download-outline" size={16} color="#f59e0b" />}
@@ -638,10 +650,11 @@ export default function CurrentlyWatchingScreen() {
         contentContainerStyle={{ paddingBottom: 32 }}
         refreshControl={
           <RefreshControl
-            refreshing={syncStatus === "syncing"}
-            onRefresh={syncWithCloud}
+            refreshing={isPullRefreshing}
+            onRefresh={handleRefresh}
             tintColor={primaryColor}
             colors={[primaryColor]}
+            progressBackgroundColor={isDark ? "#1e293b" : "#ffffff"}
           />
         }
       >
@@ -699,14 +712,14 @@ export default function CurrentlyWatchingScreen() {
           </View>
         )}
 
-        <View className={isSelectionMode ? "gap-y-1 pt-2" : "gap-y-1"}>
+        <View className={isSelectionMode ? "gap-y-2 pt-2" : "gap-y-2"}>
           {isLoadingEmpty ? (
             [1, 2, 3, 4].map((key) => (
               <View
                 key={key}
-                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden h-[104px] opacity-60"
+                className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm overflow-hidden opacity-60"
               >
-                <View className="flex-row items-center justify-between pt-4 pb-1 px-3 border-b border-slate-100 dark:border-slate-700/50 mt-2">
+                <View className="flex-row items-center justify-between py-2.5 px-3 min-h-[48px] border-b border-slate-100 dark:border-slate-700/50">
                   <View className="h-4 bg-slate-200 dark:bg-slate-700 rounded w-3/4" />
                   <View className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700" />
                 </View>
@@ -732,17 +745,22 @@ export default function CurrentlyWatchingScreen() {
             </View>
           ) : (
             sortedItems.map((item) => {
-              const isCompleted =
-                item.totalEpisodes ? item.currentEpisode >= item.totalEpisodes : false;
+              const isCompleted = Boolean(
+                item.totalEpisodes &&
+                  item.totalEpisodes > 0 &&
+                  item.currentEpisode >= item.totalEpisodes,
+              );
               const isSelected = selectedIds.has(item.id);
 
               return (
                 <View
                   key={item.id}
-                  className={`relative bg-white dark:bg-slate-800 border ${
+                  className={`relative bg-white dark:bg-slate-800 ${
                     isSelected
-                      ? "border-slate-900 dark:border-white border-2"
-                      : "border-slate-200 dark:border-slate-700"
+                      ? "border-2 border-slate-900 dark:border-white"
+                      : isCompleted
+                        ? "border-2 border-emerald-500 dark:border-emerald-400"
+                        : "border border-slate-200 dark:border-slate-700"
                   } shadow-sm overflow-hidden flex-row`}
                 >
                   {isSelectionMode && (
@@ -762,17 +780,7 @@ export default function CurrentlyWatchingScreen() {
                   )}
 
                   <View className="flex-1">
-                    <View
-                      className={`absolute top-0 left-0 px-4 py-0 rounded-br-xl z-10 ${
-                        isCompleted ? "bg-emerald-500" : "bg-cyan-500"
-                      }`}
-                    >
-                      <Text className="text-white text-[10px] font-bold uppercase tracking-wider">
-                        {isCompleted ? "Completed" : "Watching"}
-                      </Text>
-                    </View>
-
-                    <View className="flex-row items-center justify-between pt-4 pb-1 px-3 border-b border-slate-200 dark:border-slate-700 mt-2">
+                    <View className="flex-row items-center justify-between py-2.5 px-3 min-h-[48px] border-b border-slate-200 dark:border-slate-700">
                       <TouchableOpacity
                         activeOpacity={0.8}
                         onLongPress={() => handleLongPress(item.id)}
@@ -787,34 +795,22 @@ export default function CurrentlyWatchingScreen() {
                         </Text>
                       </TouchableOpacity>
 
-                      {!isSelectionMode && (
-                        isCompleted ? (
-                          <View className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 flex-row items-center justify-center">
-                            <Feather name="check" size={12} color={iconMuted} />
-                            <Text className="text-xs font-bold text-slate-500 dark:text-slate-400 ml-1">
-                              Done
+                      {!isSelectionMode && !isCompleted && (
+                        <TouchableOpacity
+                          activeOpacity={0.7}
+                          onPress={() => openManualLog(item)}
+                          disabled={checkingShowId === item.id}
+                          className="w-8 h-8 rounded-full bg-slate-100/70 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 items-center justify-center"
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          {checkingShowId === item.id ? (
+                            <LoadingSpinner size="sm" color={primaryColor} variant="ring" />
+                          ) : (
+                            <Text className="text-xs font-bold text-slate-900 dark:text-white">
+                              +1
                             </Text>
-                          </View>
-                        ) : (
-                          <TouchableOpacity
-                            activeOpacity={0.7}
-                            onPress={() => openManualLog(item)}
-                            disabled={checkingShowId === item.id}
-                            className="px-2.5 py-1 rounded-lg bg-emerald-500 active:bg-emerald-600 flex-row items-center justify-center shadow-xs min-w-[38px] h-[26px]"
-                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                          >
-                            {checkingShowId === item.id ? (
-                              <ActivityIndicator size="small" color="#ffffff" />
-                            ) : (
-                              <>
-                                <Feather name="plus" size={12} color="#ffffff" />
-                                <Text className="text-xs font-bold text-white ml-0.5">
-                                  1
-                                </Text>
-                              </>
-                            )}
-                          </TouchableOpacity>
-                        )
+                          )}
+                        </TouchableOpacity>
                       )}
                     </View>
 
@@ -1030,7 +1026,7 @@ export default function CurrentlyWatchingScreen() {
                 {/* Search Results / Loading / Empty */}
                 {isSearchingTitles ? (
                   <View className="py-10 items-center justify-center">
-                    <ActivityIndicator size="small" color="#10B981" />
+                    <LoadingSpinner size="md" color="#10B981" variant="dots" />
                     <Text className="text-xs text-slate-500 dark:text-slate-400 mt-2">
                       Searching AniList...
                     </Text>
