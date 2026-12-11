@@ -14,7 +14,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 1. **Orchestrator (Main Session — `Orchestrator (Neon)`)**: Coordinates workflow phases when multi-role mode is requested, manages `.agy-plan.md`, assigns non-overlapping file scopes, dispatches Planner, Software Developer, and QA, and routes fixes back to the right role.
 2. **Planner (`neon`, `--effort high`)**: Explores the codebase (`main-app/`, `browser-extension/`, `bookmarklet.txt`), maps edge cases and verification checks, and writes `.agy-plan.md` without modifying source files.
 3. **Software Developer (`hydrogen`, `--effort medium` default / `--effort high` for complex logic)**: Implements assigned tasks from `.agy-plan.md`, runs targeted tests/checks, and summarizes changes.
-4. **QA / Verifier (`hydrogen`, `--effort medium`)**: Audits diffs and runs verification commands against `.agy-plan.md` and project rules without modifying source files. Flags regressions, missing tests, or rule violations to the Orchestrator.
+4. **QA / Verifier (`neon`, `--effort medium`)**: Audits diffs and runs verification commands against `.agy-plan.md` and project rules without modifying source files. Flags regressions, missing tests, or rule violations to the Orchestrator.
 
 ## Workflow & Guardrails
 
