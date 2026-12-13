@@ -756,11 +756,7 @@ export default function CurrentlyWatchingScreen() {
                 <View
                   key={item.id}
                   className={`relative bg-white dark:bg-slate-800 rounded-lg ${
-                    isSelected
-                      ? "border-2 border-slate-900 dark:border-white"
-                      : isCompleted
-                        ? "border-2 border-emerald-500 dark:border-emerald-400"
-                        : ""
+                    isSelected ? "border-2 border-slate-900 dark:border-white" : ""
                   } shadow-sm overflow-hidden flex-row`}
                 >
                   {isSelectionMode && (
@@ -795,23 +791,30 @@ export default function CurrentlyWatchingScreen() {
                         </Text>
                       </TouchableOpacity>
 
-                      {!isSelectionMode && !isCompleted && (
-                        <TouchableOpacity
-                          activeOpacity={0.7}
-                          onPress={() => openManualLog(item)}
-                          disabled={checkingShowId === item.id}
-                          className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center"
-                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                        >
-                          {checkingShowId === item.id ? (
-                            <LoadingSpinner size="sm" color={primaryColor} variant="ring" />
-                          ) : (
-                            <Text className="text-xs font-bold text-slate-900 dark:text-white">
-                              +1
+                      {!isSelectionMode &&
+                        (isCompleted ? (
+                          <View className="bg-emerald-500/15 dark:bg-emerald-400/15 px-2 py-1 rounded">
+                            <Text className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                              Finished
                             </Text>
-                          )}
-                        </TouchableOpacity>
-                      )}
+                          </View>
+                        ) : (
+                          <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => openManualLog(item)}
+                            disabled={checkingShowId === item.id}
+                            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-700 items-center justify-center"
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          >
+                            {checkingShowId === item.id ? (
+                              <LoadingSpinner size="sm" color={primaryColor} variant="ring" />
+                            ) : (
+                              <Text className="text-xs font-bold text-slate-900 dark:text-white">
+                                +1
+                              </Text>
+                            )}
+                          </TouchableOpacity>
+                        ))}
                     </View>
 
                     <TouchableOpacity
