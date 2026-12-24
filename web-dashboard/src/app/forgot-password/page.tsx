@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -69,7 +69,18 @@ export default function ForgotPassword() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] font-sans flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-3xl shadow-[0_2px_10px_-3px_rgba(0,0,0,0.05)] border border-slate-100 p-10">
+      <div className="w-full max-w-md">
+        <div className="mb-6">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-bold text-slate-600 hover:text-slate-900 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Public Dashboard</span>
+          </Link>
+        </div>
+
+        <div className="w-full bg-white rounded-3xl shadow-[0_2px_10px_-3px_rgba(0,0,0,0.05)] border border-slate-100 p-10">
         <div className="flex flex-col items-center mb-8 text-center">
           <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-6">
             <img
@@ -129,6 +140,7 @@ export default function ForgotPassword() {
             Sign in
           </Link>
         </p>
+      </div>
       </div>
     </div>
   );

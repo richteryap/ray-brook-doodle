@@ -3,6 +3,7 @@
 import {
   Loader2,
   ArrowLeft,
+  ArrowUpDown,
   Copy,
   Check,
   User as UserIcon,
@@ -17,14 +18,39 @@ import {
   Eye,
   EyeOff,
   RotateCw,
+  Search,
+  X,
+  ExternalLink,
+  ArchiveRestore,
+  Info,
 } from "lucide-react";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { type User as SupabaseUser } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { sanitizeCsvField } from "@/utils/csv";
+import { normalizeTitle } from "@/utils/mediaParser";
+import HowToUseGuide from "@/components/HowToUseGuide";
 
 type Tab = "settings" | "logs" | "library" | "how-to-use";
+
+interface WatchLog {
+  id: string;
+  show_name: string;
+  episode: number;
+  created_at: string;
+}
+
+interface LibraryShow {
+  id: string;
+  show_name: string;
+  latest_episode: number;
+  total_episodes: number | null;
+  updated_at: string;
+}
+
+const LOGS_PAGE_SIZE = 25;
 
 export default function Account() {
   const router = useRouter();
@@ -49,6 +75,23 @@ export default function Account() {
   const [copiedUid, setCopiedUid] = useState(false);
   const [copiedApi, setCopiedApi] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
+
+  // Logs tab state (lazy-loaded)
+  const [logs, setLogs] = useState<WatchLog[]>([]);
+  const [logsLoaded, setLogsLoaded] = useState(false);
+  const [logsLoading, setLogsLoading] = useState(false);
+  const [logsError, setLogsError] = useState<string | null>(null);
+  const [logsSearch, setLogsSearch] = useState("");
+  const [logsSort, setLogsSort] = useState<"newest" | "oldest">("newest");
+  const [logsVisibleCount, setLogsVisibleCount] = useState(LOGS_PAGE_SIZE);
+
+  // Library tab state (lazy-loaded)
+  const [libraryItems, setLibraryItems] = useState<LibraryShow[]>([]);
+  const [libraryLoaded, setLibraryLoaded] = useState(false);
+  const [libraryLoading, setLibraryLoading] = useState(false);
+  const [libraryError, setLibraryError] = useState<string | null>(null);
+  const [librarySearch, setLibrarySearch] = useState("");
+  const [unarchivingId, setUnarchivingId] = useState<string | null>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -96,6 +139,142 @@ export default function Account() {
 
     loadProfile();
   }, [router]);
+
+  const fetchLogs = useCallback(async (userId: string) => {
+    setLogsLoading(true);
+    setLogsError(null);
+
+    const { data, error: fetchError } = await supabase
+      .from("logs")
+      .select("id, show_name, episode, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (fetchError) {
+      setLogsError("Failed to load watch logs.");
+    } else {
+      setLogs((data as WatchLog[]) || []);
+      setLogsLoaded(true);
+      setLogsVisibleCount(LOGS_PAGE_SIZE);
+    }
+    setLogsLoading(false);
+  }, []);
+
+  const fetchLibrary = useCallback(async (userId: string) => {
+    setLibraryLoading(true);
+    setLibraryError(null);
+
+    const { data, error: fetchError } = await supabase
+      .from("active_shows")
+      .select("id, show_name, latest_episode, total_episodes, updated_at")
+      .eq("user_id", userId)
+      .eq("is_archived", true)
+      .order("show_name", { ascending: true });
+
+    if (fetchError) {
+      setLibraryError("Failed to load your library.");
+    } else {
+      setLibraryItems((data as LibraryShow[]) || []);
+      setLibraryLoaded(true);
+    }
+    setLibraryLoading(false);
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (activeTab === "logs" && !logsLoaded && !logsLoading && !logsError) {
+      fetchLogs(currentUser.id);
+    } else if (
+      activeTab === "library" &&
+      !libraryLoaded &&
+      !libraryLoading &&
+      !libraryError
+    ) {
+      fetchLibrary(currentUser.id);
+    }
+  }, [
+    activeTab,
+    currentUser,
+    logsLoaded,
+    logsLoading,
+    logsError,
+    libraryLoaded,
+    libraryLoading,
+    libraryError,
+    fetchLogs,
+    fetchLibrary,
+  ]);
+
+  const handleUnarchive = async (item: LibraryShow) => {
+    if (!currentUser || unarchivingId) return;
+    const confirmed = window.confirm(
+      `Move "${item.show_name}" back to Currently Watching?`
+    );
+    if (!confirmed) return;
+
+    setUnarchivingId(item.id);
+    setLibraryError(null);
+
+    const previousItems = libraryItems;
+    setLibraryItems((prev) => prev.filter((s) => s.id !== item.id));
+
+    const { error: updateError } = await supabase
+      .from("active_shows")
+      .update({ is_archived: false })
+      .eq("user_id", currentUser.id)
+      .eq("id", item.id);
+
+    if (updateError) {
+      setLibraryItems(previousItems);
+      setLibraryError(`Failed to unarchive "${item.show_name}".`);
+    }
+    setUnarchivingId(null);
+  };
+
+  const filteredAndSortedLogs = useMemo(() => {
+    const query = normalizeTitle(logsSearch);
+    const filtered = query
+      ? logs.filter((entry) => normalizeTitle(entry.show_name).includes(query))
+      : logs;
+
+    if (logsSort === "oldest") {
+      return [...filtered].reverse();
+    }
+    return filtered;
+  }, [logs, logsSearch, logsSort]);
+
+  const visibleLogs = useMemo(
+    () => filteredAndSortedLogs.slice(0, logsVisibleCount),
+    [filteredAndSortedLogs, logsVisibleCount]
+  );
+
+  const groupedLibrary = useMemo(() => {
+    const query = normalizeTitle(librarySearch);
+    const filtered = query
+      ? libraryItems.filter((item) =>
+          normalizeTitle(item.show_name).includes(query)
+        )
+      : libraryItems;
+
+    const groups = new Map<string, LibraryShow[]>();
+    for (const item of filtered) {
+      const firstChar = item.show_name.trim().charAt(0).toUpperCase();
+      const letter = /^[A-Z]$/.test(firstChar) ? firstChar : "#";
+      const existing = groups.get(letter);
+      if (existing) {
+        existing.push(item);
+      } else {
+        groups.set(letter, [item]);
+      }
+    }
+
+    return Array.from(groups.entries()).sort(([a], [b]) => {
+      if (a === "#") return -1;
+      if (b === "#") return 1;
+      return a.localeCompare(b);
+    });
+  }, [libraryItems, librarySearch]);
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -171,12 +350,15 @@ export default function Account() {
     try {
       const { data, error } = await supabase
         .from("active_shows")
-        .select("show_name, latest_episode, total_episodes, updated_at")
+        .select(
+          "show_name, latest_episode, total_episodes, is_archived, updated_at"
+        )
         .eq("user_id", currentUser.id);
 
       if (error) throw error;
 
-      let csvContent = "Show Name,Latest Episode,Total Episodes,Last Watched\n";
+      let csvContent =
+        "Show Name,Latest Episode,Total Episodes,Collection,Last Watched\n";
 
       if (data) {
         data.forEach((show) => {
@@ -186,6 +368,9 @@ export default function Account() {
             show.total_episodes !== null && show.total_episodes !== undefined
               ? sanitizeCsvField(show.total_episodes)
               : '""';
+          const collection = sanitizeCsvField(
+            show.is_archived ? "Library" : "Currently Watching"
+          );
 
           const dateWatched = new Date(show.updated_at).toLocaleString(
             "en-US",
@@ -200,7 +385,7 @@ export default function Account() {
           );
           const safeDate = sanitizeCsvField(dateWatched);
 
-          csvContent += `${safeName},${latestEp},${totalEp},${safeDate}\n`;
+          csvContent += `${safeName},${latestEp},${totalEp},${collection},${safeDate}\n`;
         });
       }
 
@@ -240,8 +425,54 @@ export default function Account() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-slate-900" />
+      <div className="min-h-screen bg-[#FAFAFA] font-sans flex flex-col animate-pulse">
+        {/* Topbar Skeleton */}
+        <header className="bg-white border-b border-slate-200 px-8 py-2 flex items-center justify-between sticky top-0 z-40">
+          <div className="flex items-center gap-2.5">
+            <div className="w-12 h-12 rounded-lg bg-slate-200" />
+            <div className="h-6 w-28 rounded-md bg-slate-200" />
+          </div>
+          <div className="w-9 h-9 rounded-full bg-slate-200" />
+        </header>
+
+        {/* Main Layout Skeleton */}
+        <main className="flex-1 flex justify-center py-10 px-8 w-full max-w-[1750px] mx-auto">
+          <div className="w-full flex justify-center flex-col md:flex-row gap-5">
+            {/* Sidebar Skeleton */}
+            <aside className="w-full md:w-64 shrink-0 flex flex-col">
+              <div className="h-5 w-36 rounded bg-slate-200 mb-8 mx-4" />
+              <div className="space-y-2">
+                {[0, 1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className={`h-12 w-full rounded-xl ${
+                      i === 0 ? "bg-slate-300" : "bg-slate-200/70"
+                    }`}
+                  />
+                ))}
+              </div>
+            </aside>
+
+            {/* Content Card Skeleton */}
+            <div className="flex-1 max-w-5xl">
+              <div className="bg-white rounded-3xl border border-slate-100 overflow-hidden shadow-[0_2px_10px_-3px_rgba(0,0,0,0.05)]">
+                <div className="p-8 border-b border-slate-100 flex flex-col items-center bg-slate-50/50 gap-3">
+                  <div className="w-20 h-20 rounded-full bg-slate-200" />
+                  <div className="h-7 w-48 rounded-lg bg-slate-200" />
+                  <div className="h-4 w-64 rounded bg-slate-200/70" />
+                </div>
+                <div className="px-10 py-6 space-y-4">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <div
+                      key={i}
+                      className="h-16 w-full rounded-xl bg-slate-100 border border-slate-100"
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </main>
       </div>
     );
   }
@@ -333,8 +564,8 @@ export default function Account() {
           {/* LEFT SIDEBAR */}
           <aside className="w-full md:w-64 shrink-0 flex flex-col">
             <button
-              onClick={() => router.back()}
-              className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors mb-8 px-4"
+              onClick={() => router.push(publicUid ? `/u/${publicUid}` : "/")}
+              className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-900 transition-colors mb-8 px-4 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" /> Back to Dashboard
             </button>
@@ -493,25 +724,39 @@ export default function Account() {
                             {email}
                           </p>
                         </div>
-                        <div className="bg-slate-50 px-4 py-2 rounded-xl border border-slate-100 flex items-center justify-between">
-                          <div className="overflow-hidden mr-4">
+                        <div className="bg-slate-50 px-4 py-2 rounded-xl border border-slate-100 flex items-center justify-between gap-2">
+                          <div className="overflow-hidden mr-2">
                             <p className="font-bold text-slate-900">UID</p>
                             <p className="text-sm text-slate-500 truncate font-mono">
                               {publicUid}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => copyToClipboard(publicUid, "uid")}
-                            className="p-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors shrink-0"
-                            title="Copy UID"
-                          >
-                            {copiedUid ? (
-                              <Check className="w-4 h-4 text-emerald-500" />
-                            ) : (
-                              <Copy className="w-4 h-4" />
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {publicUid && (
+                              <Link
+                                href={`/u/${publicUid}`}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-50 transition-colors"
+                                title="View Public Watchlist"
+                              >
+                                <span className="hidden sm:inline">
+                                  View Public Watchlist
+                                </span>
+                                <ExternalLink className="w-3.5 h-3.5" />
+                              </Link>
                             )}
-                          </button>
+                            <button
+                              type="button"
+                              onClick={() => copyToClipboard(publicUid, "uid")}
+                              className="p-2 bg-white border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors shrink-0"
+                              title="Copy UID"
+                            >
+                              {copiedUid ? (
+                                <Check className="w-4 h-4 text-emerald-500" />
+                              ) : (
+                                <Copy className="w-4 h-4" />
+                              )}
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </section>
@@ -532,7 +777,7 @@ export default function Account() {
                         </div>
                         <button
                           onClick={() => router.push("/update-password")}
-                          className="px-4 py-2 bg-white border border-slate-200 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors"
+                          className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors"
                         >
                           Change Password
                         </button>
@@ -648,21 +893,330 @@ export default function Account() {
                   </>
                 )}
 
-                {/* PLACEHOLDER TABS */}
-                {activeTab !== "settings" && (
-                  <div className="flex flex-col items-center justify-center py-16 text-center">
-                    <div className="w-16 h-16 bg-slate-100 rounded-full flex items-center justify-center mb-4">
-                      <Code className="w-8 h-8 text-slate-400" />
+                {/* LOGS TAB */}
+                {activeTab === "logs" && (
+                  <div className="space-y-4">
+                    {/* Reassurance Strip */}
+                    <div className="bg-blue-50/80 border border-blue-100 rounded-xl px-4 py-3 flex items-start gap-2.5">
+                      <Info className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                      <p className="text-xs font-medium text-blue-900">
+                        Showing your 100 most recent logs. Older watch history
+                        is still safely saved.
+                      </p>
                     </div>
-                    <h3 className="text-xl font-bold text-slate-900 mb-2">
-                      Coming Soon
-                    </h3>
-                    <p className="text-slate-500 max-w-sm">
-                      We are currently building the{" "}
-                      {activeTab.replace("-", " ")} page. Check back in a future
-                      update!
-                    </p>
+
+                    {/* Controls Bar */}
+                    <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={logsSearch}
+                          onChange={(e) => {
+                            setLogsSearch(e.target.value);
+                            setLogsVisibleCount(LOGS_PAGE_SIZE);
+                          }}
+                          placeholder="Search logs..."
+                          className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all"
+                        />
+                        {logsSearch && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogsSearch("");
+                              setLogsVisibleCount(LOGS_PAGE_SIZE);
+                            }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            aria-label="Clear log search"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLogsSort((prev) =>
+                              prev === "newest" ? "oldest" : "newest"
+                            )
+                          }
+                          className="px-3.5 py-2.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <ArrowUpDown className="w-3.5 h-3.5" />
+                          <span>
+                            {logsSort === "newest"
+                              ? "Newest First"
+                              : "Oldest First"}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            currentUser && fetchLogs(currentUser.id)
+                          }
+                          disabled={logsLoading}
+                          className="p-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer"
+                          title="Refresh logs"
+                          aria-label="Refresh logs"
+                        >
+                          <RotateCw
+                            className={`w-4 h-4 ${
+                              logsLoading ? "animate-spin" : ""
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {logsError && (
+                      <div className="bg-red-50 border border-red-200 text-red-600 text-sm p-4 rounded-xl text-center font-medium">
+                        {logsError}
+                      </div>
+                    )}
+
+                    {/* Loading Skeletons */}
+                    {logsLoading && (
+                      <div className="space-y-2.5 animate-pulse">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <div
+                            key={i}
+                            className="h-16 w-full rounded-xl bg-slate-100 border border-slate-100"
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Empty State */}
+                    {!logsLoading && filteredAndSortedLogs.length === 0 && (
+                      <div className="flex flex-col items-center justify-center py-14 text-center">
+                        <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mb-3">
+                          <FileText className="w-7 h-7 text-slate-400" />
+                        </div>
+                        <h3 className="text-lg font-bold text-slate-900 mb-1">
+                          {logs.length === 0
+                            ? "No Watch Logs"
+                            : "No results found"}
+                        </h3>
+                        <p className="text-sm text-slate-500 max-w-sm">
+                          {logs.length === 0
+                            ? "Start logging episodes with the browser extension or bookmarklet to see your history here."
+                            : `No log entries match "${logsSearch}".`}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Log Rows */}
+                    {!logsLoading && filteredAndSortedLogs.length > 0 && (
+                      <>
+                        <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-white">
+                          {visibleLogs.map((entry) => (
+                            <div
+                              key={entry.id}
+                              className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 hover:bg-slate-50/70 transition-colors"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-bold text-slate-900 truncate">
+                                  {entry.show_name}
+                                </p>
+                                <p
+                                  className="text-xs text-slate-500 mt-0.5"
+                                  suppressHydrationWarning
+                                >
+                                  {new Date(entry.created_at).toLocaleString(
+                                    "en-US",
+                                    {
+                                      month: "short",
+                                      day: "numeric",
+                                      year: "numeric",
+                                      hour: "numeric",
+                                      minute: "2-digit",
+                                      hour12: true,
+                                    }
+                                  )}
+                                </p>
+                              </div>
+                              <span className="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                                Episode {entry.episode}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Pagination Footer */}
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                          <p className="text-xs font-medium text-slate-500">
+                            Showing {visibleLogs.length} of{" "}
+                            {filteredAndSortedLogs.length} logs
+                          </p>
+                          {visibleLogs.length < filteredAndSortedLogs.length && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setLogsVisibleCount(
+                                  (prev) => prev + LOGS_PAGE_SIZE
+                                )
+                              }
+                              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                              Load More
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
+                )}
+
+                {/* LIBRARY TAB */}
+                {activeTab === "library" && (
+                  <div className="space-y-4">
+                    {/* Controls Bar */}
+                    <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          type="text"
+                          value={librarySearch}
+                          onChange={(e) => setLibrarySearch(e.target.value)}
+                          placeholder="Search library..."
+                          className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all"
+                        />
+                        {librarySearch && (
+                          <button
+                            type="button"
+                            onClick={() => setLibrarySearch("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                            aria-label="Clear library search"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                        {libraryLoaded && !libraryLoading && (
+                          <span className="text-xs font-bold text-slate-500 px-2">
+                            {libraryItems.length} completed series
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            currentUser && fetchLibrary(currentUser.id)
+                          }
+                          disabled={libraryLoading}
+                          className="p-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-50 cursor-pointer"
+                          title="Refresh library"
+                          aria-label="Refresh library"
+                        >
+                          <RotateCw
+                            className={`w-4 h-4 ${
+                              libraryLoading ? "animate-spin" : ""
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    </div>
+
+                    {libraryError && (
+                      <div className="bg-red-50 border border-red-200 text-red-600 text-sm p-4 rounded-xl text-center font-medium">
+                        {libraryError}
+                      </div>
+                    )}
+
+                    {/* Loading Skeletons */}
+                    {libraryLoading && (
+                      <div className="space-y-2.5 animate-pulse">
+                        {[0, 1, 2, 3, 4, 5].map((i) => (
+                          <div
+                            key={i}
+                            className="h-14 w-full rounded-xl bg-slate-100 border border-slate-100"
+                          />
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Empty State */}
+                    {!libraryLoading && groupedLibrary.length === 0 && (
+                      <div className="flex flex-col items-center justify-center py-14 text-center">
+                        <div className="w-14 h-14 bg-slate-100 rounded-full flex items-center justify-center mb-3">
+                          <BookOpen className="w-7 h-7 text-slate-400" />
+                        </div>
+                        <h3 className="text-lg font-bold text-slate-900 mb-1">
+                          {libraryItems.length === 0
+                            ? "Your Library is Empty"
+                            : "No matching titles"}
+                        </h3>
+                        <p className="text-sm text-slate-500 max-w-sm">
+                          {libraryItems.length === 0
+                            ? "Completed and archived series will appear here in alphabetical order."
+                            : `No library titles match "${librarySearch}".`}
+                        </p>
+                      </div>
+                    )}
+
+                    {/* Alphabetical Groups */}
+                    {!libraryLoading && groupedLibrary.length > 0 && (
+                      <div className="space-y-5">
+                        {groupedLibrary.map(([letter, items]) => (
+                          <div key={letter} className="space-y-2">
+                            <div className="flex items-center gap-2 px-1">
+                              <span className="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center justify-center">
+                                {letter}
+                              </span>
+                              <span className="text-xs font-bold text-slate-400">
+                                {items.length}
+                              </span>
+                            </div>
+                            <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-white">
+                              {items.map((item) => (
+                                <div
+                                  key={item.id}
+                                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                                >
+                                  <div className="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
+                                    <p className="text-sm font-bold text-slate-900 truncate">
+                                      {item.show_name}
+                                    </p>
+                                    {item.total_episodes !== null &&
+                                      item.total_episodes > 0 && (
+                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
+                                          {item.total_episodes} eps
+                                        </span>
+                                      )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUnarchive(item)}
+                                    disabled={unarchivingId === item.id}
+                                    className="shrink-0 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    {unarchivingId === item.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <ArchiveRestore className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Unarchive</span>
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* HOW TO USE TAB */}
+                {activeTab === "how-to-use" && (
+                  <HowToUseGuide
+                    variant="full"
+                    onGoToSettings={() => setActiveTab("settings")}
+                  />
                 )}
               </div>
             </div>
