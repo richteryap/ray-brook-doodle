@@ -21,7 +21,7 @@ ray-brook/
 ├── .github/workflows/       # CI/CD pipelines (EAS build & GitHub Release packaging)
 ├── browser-extension/       # Manifest V3 Chrome extension for browser-based logging
 ├── main-app/                # React Native (Expo) cross-platform mobile application
-├── web-dashboard/           # Vite + React web application for watchlist browsing
+├── web-dashboard/           # Next.js 15 (App Router) web application with SSR & Open Graph previews
 ├── bookmarklet.txt          # Quick single-click browser bookmarklet logger
 └── README.md                # Project documentation and setup guide
 ```
@@ -33,19 +33,20 @@ ray-brook/
 ### 1. Mobile App (`/main-app`)
 
 - Built with **React Native**, **Expo Router**, and **NativeWind (Tailwind CSS)**.
-- Real-time synchronization and offline-first storage powered by **Supabase** and **AsyncStorage**.
+- Real-time synchronization and offline-first storage powered by **Supabase** and **AsyncStorage**, including a durable FIFO offline queue for archiving, unarchiving, and dropping shows.
+- **Dashboard Weekly Release Schedule**: Day-cycled broadcast times from AniList with batched caching and `Season Ended` status for recently concluded airing series.
+- **Android Home-Screen Widgets**: Flat, cardless `2×2` (Today / Up Next) and resizable `4×4` (4-day calendar & `Other Active`) native widgets built with `expo-widgets` and `@expo/ui`, featuring automatic background refresh (`expo-background-task`), tap-to-open (`raybrook://`), and privacy wipe on logout. *(Requires a built APK — not supported in Expo Go.)*
 - **Manual Logging & Title Tracking**: Instant 1-tap episode increment (+1) and "+ Add Title" manual series tracking (with debounced AniList search & airing status gating), complete with editable timestamps and 5-second undo rollback.
 - **Anime Details & 5-Week Cache**: On-demand AniList GraphQL metadata (English, Romaji, and Native titles, format type, premiered season, synopsis, status, studio, genres, broadcast schedule) with a rolling 5-week offline cache.
-- **Watchlist & Library Management**: Real-time title search filtering, media format tags (TV, Movie, Ona, Ova), bulk-drop, and archive-to-Library for completed shows.
-- **Chronological Logs**: Full audit trail of watched episodes with exact device/server timestamps.
+- **Watchlist & Library Management**: Real-time title search filtering, media format tags (TV, Movie, Ona, Ova), bulk-drop, archive-to-Library for completed shows, direct Library archiving (`FINISHED` titles), and safe **Unarchive** back to Currently Watching.
+- **Chronological Logs**: Audit trail displaying the 100 latest watched episodes with exact device/server timestamps.
 
 ### 2. Web Dashboard (`/web-dashboard`)
 
-- Built with **React**, **Vite**, **TypeScript**, and **Tailwind CSS**.
-- Public watchlist viewing and bookmarking by 8-digit profile UID (`/u/:uid`).
-- Real-time title search filtering and live Supabase Realtime channel subscriptions.
-- Automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
-- Account management center with secure API key reveal/rotation and sanitized CSV data export.
+- Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
+- Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and live Supabase Realtime subscriptions.
+- Real-time title search filtering and automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
+- Account management center featuring **`Logs`**, **`Library`** (with safe Unarchive), and **`How to Use`** tabs alongside secure API key reveal/rotation and sanitized CSV data export, plus split-screen auth with a built-in setup guide.
 
 ### 3. Browser Extension (`/browser-extension`)
 
@@ -97,6 +98,7 @@ Builds and distribution packages are managed automatically via GitHub Actions:
 - **Pushing tag `app-v*`** triggers an Expo EAS cloud build, downloads the compiled APK, and creates a GitHub Release.
 - **Pushing tag `ext-v*`** bundles the extension into `.zip` and `.xpi` packages and attaches them to a GitHub Release.
 - **Pushing tag `web-v*`** publishes a GitHub Release tagged with change notes and direct access to the live Vercel web deployment.
+- **Scheduled every 5 days (`keep-alive.yml`)** pings the Supabase `get_public_profile` RPC to prevent free-tier project auto-pausing.
 
 ## ©️ License
 
