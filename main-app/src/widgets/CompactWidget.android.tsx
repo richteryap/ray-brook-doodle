@@ -5,7 +5,8 @@ import {
   fillMaxSize,
   fillMaxWidth,
   height,
-  paddingAll,
+  openURL,
+  padding,
   width,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
@@ -21,7 +22,7 @@ function compactWidget(
   "widget";
 
   const isDark = context?.colorScheme === "dark";
-  const surface = isDark ? "#0f172a" : "#ffffff";
+  const surface = isDark ? "#020617" : "#ffffff";
   const primary = isDark ? "#f8fafc" : "#0f172a";
   const secondary = isDark ? "#94a3b8" : "#64748b";
   const emerald = isDark ? "#34d399" : "#059669";
@@ -35,14 +36,19 @@ function compactWidget(
 
   return (
     <Column
-      modifiers={[fillMaxSize(), background(surface), paddingAll(12)]}
+      modifiers={[
+        fillMaxSize(),
+        background(surface),
+        openURL("raybrook:///"),
+        padding(12, 18, 12, 12),
+      ]}
     >
       <Row verticalAlignment="center" modifiers={[fillMaxWidth()]}>
         <Text
           color={primary}
           maxLines={1}
           overflow="ellipsis"
-          style={{ fontSize: 13, fontWeight: "bold" }}
+          style={{ fontSize: 16, fontWeight: "bold" }}
         >
           {headerTitle}
         </Text>
@@ -51,7 +57,7 @@ function compactWidget(
           color={secondary}
           maxLines={1}
           overflow="ellipsis"
-          style={{ fontSize: 10, fontWeight: "normal" }}
+          style={{ fontSize: 12, fontWeight: "normal" }}
         >
           {badgeLabel}
         </Text>
@@ -67,7 +73,7 @@ function compactWidget(
             color={secondary}
             maxLines={2}
             overflow="ellipsis"
-            style={{ fontSize: 12, fontWeight: "normal", textAlign: "center" }}
+            style={{ fontSize: 13, fontWeight: "normal", textAlign: "center" }}
           >
             {emptyMessage}
           </Text>
@@ -81,7 +87,7 @@ function compactWidget(
                 color={primary}
                 maxLines={1}
                 overflow="ellipsis"
-                style={{ fontSize: 12, fontWeight: "bold" }}
+                style={{ fontSize: 15, fontWeight: "bold" }}
               >
                 {row.title}
               </Text>
@@ -90,7 +96,7 @@ function compactWidget(
                 maxLines={1}
                 overflow="ellipsis"
                 style={{
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: row.tone === "aired" ? "bold" : "normal",
                 }}
               >
@@ -106,7 +112,7 @@ function compactWidget(
                 color={secondary}
                 maxLines={1}
                 overflow="ellipsis"
-                style={{ fontSize: 10, fontWeight: "normal" }}
+                style={{ fontSize: 11, fontWeight: "normal" }}
               >
                 {`+${moreCount} more`}
               </Text>

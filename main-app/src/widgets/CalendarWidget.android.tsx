@@ -12,8 +12,8 @@ import {
   fillMaxSize,
   fillMaxWidth,
   height,
+  openURL,
   padding,
-  paddingAll,
   width,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { createWidget, type WidgetEnvironment } from "expo-widgets";
@@ -29,40 +29,38 @@ function calendarWidget(
   "widget";
 
   const isDark = context?.colorScheme === "dark";
-  const surface = isDark ? "#0f172a" : "#ffffff";
+  const surface = isDark ? "#020617" : "#ffffff";
   const primary = isDark ? "#f8fafc" : "#0f172a";
   const secondary = isDark ? "#94a3b8" : "#64748b";
   const emerald = isDark ? "#34d399" : "#059669";
   const separator = isDark ? "#1e293b" : "#e2e8f0";
 
-  const headerTitle = props?.headerTitle ?? "Ray Brook";
-  const subtitleLabel = props?.subtitleLabel ?? "4-Day & Active";
+  const headerTitle =
+    !props?.headerTitle || props.headerTitle === "Ray Brook"
+      ? "Ray Brook Doodle"
+      : props.headerTitle;
   const sections = Array.isArray(props?.sections) ? props.sections : [];
   const emptyMessage = props?.emptyMessage ?? "No active series";
 
   return (
     <Column
-      modifiers={[fillMaxSize(), background(surface), paddingAll(12)]}
+      modifiers={[
+        fillMaxSize(),
+        background(surface),
+        openURL("raybrook:///"),
+        padding(14, 20, 14, 14),
+      ]}
     >
-      <Column modifiers={[fillMaxWidth()]}>
+      <Box contentAlignment="center" modifiers={[fillMaxWidth()]}>
         <Text
           color={primary}
           maxLines={1}
           overflow="ellipsis"
-          style={{ fontSize: 15, fontWeight: "bold" }}
+          style={{ fontSize: 20, fontWeight: "bold", textAlign: "center" }}
         >
           {headerTitle}
         </Text>
-        <Spacer modifiers={[height(2)]} />
-        <Text
-          color={secondary}
-          maxLines={1}
-          overflow="ellipsis"
-          style={{ fontSize: 11, fontWeight: "normal" }}
-        >
-          {subtitleLabel}
-        </Text>
-      </Column>
+      </Box>
 
       <Spacer modifiers={[height(8)]} />
       <Box modifiers={[fillMaxWidth(), height(1), background(separator)]} />
@@ -74,7 +72,7 @@ function calendarWidget(
             color={secondary}
             maxLines={2}
             overflow="ellipsis"
-            style={{ fontSize: 12, fontWeight: "normal", textAlign: "center" }}
+            style={{ fontSize: 14, fontWeight: "normal", textAlign: "center" }}
           >
             {emptyMessage}
           </Text>
@@ -86,6 +84,7 @@ function calendarWidget(
               key={section.key}
               modifiers={[
                 fillMaxWidth(),
+                openURL("raybrook:///"),
                 padding(0, 0, 0, sectionIdx < sections.length - 1 ? 10 : 0),
               ]}
             >
@@ -108,7 +107,7 @@ function calendarWidget(
                     color={primary}
                     maxLines={1}
                     overflow="ellipsis"
-                    style={{ fontSize: 12, fontWeight: "bold" }}
+                    style={{ fontSize: 14, fontWeight: "bold" }}
                   >
                     {section.title}
                   </Text>
@@ -117,7 +116,7 @@ function calendarWidget(
                     color={secondary}
                     maxLines={1}
                     overflow="ellipsis"
-                    style={{ fontSize: 10, fontWeight: "bold" }}
+                    style={{ fontSize: 12, fontWeight: "bold" }}
                   >
                     {section.title.toUpperCase()}
                   </Text>
@@ -128,7 +127,7 @@ function calendarWidget(
                   maxLines={1}
                   overflow="ellipsis"
                   style={{
-                    fontSize: section.isToday ? 11 : 10,
+                    fontSize: section.isToday ? 13 : 12,
                     fontWeight: "normal",
                   }}
                 >
@@ -145,7 +144,7 @@ function calendarWidget(
                     color={primary}
                     maxLines={1}
                     overflow="ellipsis"
-                    style={{ fontSize: 13, fontWeight: "bold" }}
+                    style={{ fontSize: 16, fontWeight: "bold" }}
                   >
                     {row.title}
                   </Text>
@@ -154,7 +153,7 @@ function calendarWidget(
                     maxLines={1}
                     overflow="ellipsis"
                     style={{
-                      fontSize: 11,
+                      fontSize: 13,
                       fontWeight: row.tone === "aired" ? "bold" : "normal",
                     }}
                   >
@@ -170,7 +169,7 @@ function calendarWidget(
                     color={secondary}
                     maxLines={1}
                     overflow="ellipsis"
-                    style={{ fontSize: 11, fontWeight: "normal" }}
+                    style={{ fontSize: 12, fontWeight: "normal" }}
                   >
                     {`+${section.moreCount} more in app`}
                   </Text>
