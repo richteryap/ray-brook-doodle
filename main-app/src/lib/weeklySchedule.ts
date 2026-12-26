@@ -21,8 +21,60 @@ export interface ActiveShowRef {
   id: string;
   show_name: string;
   latest_episode?: number;
-  total_episodes?: number | null;
+  total_episodes?: number | string | null;
+  updated_at?: string;
 }
+
+export interface WatchlistSchedule {
+  dayGroups: WeeklyDayGroup[];
+  unscheduledShows: ActiveShowRef[];
+}
+
+export interface WidgetRowItem {
+  id: string;
+  title: string; // ALWAYS verbatim show.show_name (Zero Display Renaming)
+  subtitle: string;
+  tone: "default" | "aired" | "muted";
+}
+
+export interface CalendarWidgetSection {
+  key: string;
+  title: string;
+  countLabel: string;
+  isToday: boolean;
+  rows: WidgetRowItem[];
+  moreCount: number;
+}
+
+export interface CompactWidgetProps {
+  headerTitle: string;
+  badgeLabel: string;
+  rows: WidgetRowItem[];
+  moreCount: number;
+  emptyMessage: string;
+}
+
+export interface CalendarWidgetProps {
+  headerTitle: string;
+  subtitleLabel: string;
+  sections: CalendarWidgetSection[];
+  emptyMessage: string;
+}
+
+export const EMPTY_COMPACT_SNAPSHOT: CompactWidgetProps = {
+  headerTitle: "Watching",
+  badgeLabel: "0 Active",
+  rows: [],
+  moreCount: 0,
+  emptyMessage: "No active series",
+};
+
+export const EMPTY_CALENDAR_SNAPSHOT: CalendarWidgetProps = {
+  headerTitle: "Ray Brook",
+  subtitleLabel: "4-Day & Active",
+  sections: [],
+  emptyMessage: "No active series",
+};
 
 export interface WeeklyReleaseItem {
   showId: string;
@@ -128,16 +180,42 @@ function getHeaderLabel(dayOfWeek: number, offset: number): string {
   return FULL_WEEKDAYS[dayOfWeek];
 }
 
+const MAX_COMPACT_ROWS = 3;
+const MAX_OTHER_ACTIVE_ROWS = 15;
+const WIDGET_WINDOW_DAYS = 4;
+
+function toPositiveNumber(value: number | string | null | undefined): number {
+  const num = typeof value === "number" ? value : value != null ? Number(value) : NaN;
+  return Number.isFinite(num) && num > 0 ? num : 0;
+}
+
+function parseUpdatedAtMs(value?: string): number {
+  if (!value) return -Infinity;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : -Infinity;
+}
+
+function sortByUpdatedAtDesc(shows: ActiveShowRef[]): ActiveShowRef[] {
+  return [...shows].sort((a, b) => {
+    const aMs = parseUpdatedAtMs(a.updated_at);
+    const bMs = parseUpdatedAtMs(b.updated_at);
+    if (aMs === bMs) return 0;
+    if (aMs === -Infinity) return 1;
+    if (bMs === -Infinity) return -1;
+    return bMs - aMs;
+  });
+}
+
 /**
- * Derives day-grouped weekly release rows from activeShows + local schedule cache.
- * Groups start from Today (offset 0) through +6 days, hiding empty days.
+ * Derives day-grouped weekly release rows and unscheduled active shows
+ * from activeShows + local schedule cache.
  */
-export function buildWeeklyReleaseGroups(
+export function deriveWatchlistSchedule(
   shows: ActiveShowRef[],
   cache: Record<string, WeeklyScheduleCacheEntry>,
   normalizeKey: (title: string) => string,
   nowMs: number = Date.now(),
-): WeeklyDayGroup[] {
+): WatchlistSchedule {
   const nowDate = new Date(nowMs);
   const nowSeconds = Math.floor(nowMs / 1000);
   const todayDay = nowDate.getDay();
@@ -149,6 +227,7 @@ export function buildWeeklyReleaseGroups(
   const nowMinutes = nowDate.getHours() * 60 + nowDate.getMinutes();
 
   const buckets: WeeklyReleaseItem[][] = [[], [], [], [], [], [], []];
+  const unscheduledShows: ActiveShowRef[] = [];
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
 
@@ -160,7 +239,10 @@ export function buildWeeklyReleaseGroups(
     seenKeys.add(normKey);
 
     const entry = cache[normKey];
-    if (!entry) continue;
+    if (!entry) {
+      unscheduledShows.push(show);
+      continue;
+    }
 
     if (entry.status === "RELEASING" && entry.nextAiringAt !== null) {
       let effectiveAiringAt = entry.nextAiringAt;
@@ -177,8 +259,11 @@ export function buildWeeklyReleaseGroups(
         }
         isEstimatedOffline = true;
 
-        const totalEps = entry.totalEpisodes ?? show.total_episodes ?? null;
-        if (totalEps !== null && totalEps > 0 && ep !== null && ep > totalEps) {
+        const totalEps =
+          toPositiveNumber(entry.totalEpisodes) ||
+          toPositiveNumber(show.total_episodes) ||
+          null;
+        if (totalEps !== null && ep !== null && ep > totalEps) {
           rolledPastTotal = true;
         }
       }
@@ -260,10 +345,13 @@ export function buildWeeklyReleaseGroups(
         isSeasonEnded: true,
         isEstimatedOffline: false,
       });
+      continue;
     }
+
+    unscheduledShows.push(show);
   }
 
-  const groups: WeeklyDayGroup[] = [];
+  const dayGroups: WeeklyDayGroup[] = [];
   for (let offset = 0; offset < 7; offset++) {
     const items = buckets[offset];
     if (items.length === 0) continue;
@@ -273,7 +361,7 @@ export function buildWeeklyReleaseGroups(
     );
 
     const dayOfWeek = (todayDay + offset) % 7;
-    groups.push({
+    dayGroups.push({
       dayOfWeek,
       offset,
       headerLabel: getHeaderLabel(dayOfWeek, offset),
@@ -282,5 +370,198 @@ export function buildWeeklyReleaseGroups(
     });
   }
 
-  return groups;
+  return {
+    dayGroups,
+    unscheduledShows: sortByUpdatedAtDesc(unscheduledShows),
+  };
+}
+
+/**
+ * Derives day-grouped weekly release rows from activeShows + local schedule cache.
+ * Groups start from Today (offset 0) through +6 days, hiding empty days.
+ */
+export function buildWeeklyReleaseGroups(
+  shows: ActiveShowRef[],
+  cache: Record<string, WeeklyScheduleCacheEntry>,
+  normalizeKey: (title: string) => string,
+  nowMs: number = Date.now(),
+): WeeklyDayGroup[] {
+  return deriveWatchlistSchedule(shows, cache, normalizeKey, nowMs).dayGroups;
+}
+
+/**
+ * Builds JSON-serializable snapshots for the 2×2 Compact and 4×4 Calendar Android widgets.
+ */
+export function buildWidgetSnapshots(
+  shows: ActiveShowRef[],
+  cache: Record<string, WeeklyScheduleCacheEntry>,
+  normalizeKey: (title: string) => string,
+  nowMs: number = Date.now(),
+): { compact: CompactWidgetProps; calendar: CalendarWidgetProps } {
+  const { dayGroups, unscheduledShows } = deriveWatchlistSchedule(
+    shows,
+    cache,
+    normalizeKey,
+    nowMs,
+  );
+
+  const showsById = new Map<string, ActiveShowRef>();
+  for (const show of shows) {
+    if (show?.id && show.show_name && !showsById.has(show.id)) {
+      showsById.set(show.id, show);
+    }
+  }
+
+  const seasonEndedShows: ActiveShowRef[] = [];
+  for (const group of dayGroups) {
+    for (const item of group.items) {
+      if (item.isSeasonEnded) {
+        const ref = showsById.get(item.showId);
+        if (ref) seasonEndedShows.push(ref);
+      }
+    }
+  }
+
+  const seenOtherIds = new Set<string>();
+  const seenOtherKeys = new Set<string>();
+  const otherActiveUnsorted: ActiveShowRef[] = [];
+  for (const show of [...unscheduledShows, ...seasonEndedShows]) {
+    if (!show?.id || !show.show_name) continue;
+    const normKey = normalizeKey(show.show_name);
+    if (!normKey || seenOtherIds.has(show.id) || seenOtherKeys.has(normKey)) continue;
+    seenOtherIds.add(show.id);
+    seenOtherKeys.add(normKey);
+    otherActiveUnsorted.push(show);
+  }
+  const otherActiveShows = sortByUpdatedAtDesc(otherActiveUnsorted);
+
+  const otherActiveRows: WidgetRowItem[] = otherActiveShows.map((show) => {
+    const ep =
+      typeof show.latest_episode === "number" && Number.isFinite(show.latest_episode)
+        ? show.latest_episode
+        : 0;
+    const total =
+      toPositiveNumber(show.total_episodes) ||
+      toPositiveNumber(cache[normalizeKey(show.show_name)]?.totalEpisodes);
+    const subtitle =
+      ep > 0 && total > 0 ? `Ep ${ep} / ${total}` : ep > 0 ? `Ep ${ep}` : "Watching";
+    return {
+      id: show.id,
+      title: show.show_name,
+      subtitle,
+      tone: "muted",
+    };
+  });
+
+  const airingGroups4Day: {
+    offset: number;
+    dayOfWeek: number;
+    headerLabel: string;
+    items: WeeklyReleaseItem[];
+    rows: WidgetRowItem[];
+  }[] = [];
+
+  for (const group of dayGroups) {
+    if (group.offset < 0 || group.offset >= WIDGET_WINDOW_DAYS) continue;
+    const airingItems = group.items.filter((item) => !item.isSeasonEnded);
+    if (airingItems.length === 0) continue;
+    airingGroups4Day.push({
+      offset: group.offset,
+      dayOfWeek: group.dayOfWeek,
+      headerLabel: group.headerLabel,
+      items: airingItems,
+      rows: airingItems.map((item) => ({
+        id: item.showId,
+        title: item.showName,
+        subtitle: `${item.episodeLabel} · ${item.timeLabel}`,
+        tone: item.isAiredToday ? "aired" : "default",
+      })),
+    });
+  }
+
+  const todayGroup = airingGroups4Day.find((g) => g.offset === 0);
+  const upcomingGroups = airingGroups4Day.filter((g) => g.offset > 0);
+
+  // 4×4 Calendar Widget
+  let calendar: CalendarWidgetProps = EMPTY_CALENDAR_SNAPSHOT;
+  if (airingGroups4Day.length > 0 || otherActiveRows.length > 0) {
+    const sections: CalendarWidgetSection[] = [];
+    if (todayGroup) {
+      sections.push({
+        key: "day-0",
+        title: todayGroup.headerLabel,
+        countLabel: String(todayGroup.rows.length),
+        isToday: true,
+        rows: todayGroup.rows,
+        moreCount: 0,
+      });
+    }
+    if (otherActiveRows.length > 0) {
+      sections.push({
+        key: "other-active",
+        title: "Other Active",
+        countLabel: String(otherActiveRows.length),
+        isToday: false,
+        rows: otherActiveRows.slice(0, MAX_OTHER_ACTIVE_ROWS),
+        moreCount: Math.max(0, otherActiveRows.length - MAX_OTHER_ACTIVE_ROWS),
+      });
+    }
+    for (const group of upcomingGroups) {
+      sections.push({
+        key: `day-${group.offset}`,
+        title: group.headerLabel,
+        countLabel: String(group.rows.length),
+        isToday: false,
+        rows: group.rows,
+        moreCount: 0,
+      });
+    }
+
+    const totalAiring = airingGroups4Day.reduce((sum, g) => sum + g.rows.length, 0);
+    const totalSeries = totalAiring + otherActiveRows.length;
+    calendar = {
+      headerTitle: "Ray Brook",
+      subtitleLabel: `4-Day & Active · ${totalSeries} series`,
+      sections,
+      emptyMessage: EMPTY_CALENDAR_SNAPSHOT.emptyMessage,
+    };
+  }
+
+  // 2×2 Compact Widget
+  const todayRows = todayGroup?.rows ?? [];
+  const upcomingCompactRows: WidgetRowItem[] = upcomingGroups.flatMap((group) =>
+    group.items.map((item) => ({
+      id: item.showId,
+      title: item.showName,
+      subtitle: `${SHORT_WEEKDAYS[group.dayOfWeek]} · ${item.episodeLabel} · ${item.timeLabel}`,
+      tone: item.isAiredToday ? "aired" : "default",
+    })),
+  );
+
+  const compactPool = [...todayRows, ...otherActiveRows, ...upcomingCompactRows];
+  let compact: CompactWidgetProps = EMPTY_COMPACT_SNAPSHOT;
+  if (compactPool.length > 0) {
+    let headerTitle: string;
+    let badgeLabel: string;
+    if (todayGroup && todayRows.length > 0) {
+      headerTitle = todayGroup.headerLabel;
+      badgeLabel = `${todayRows.length} Today`;
+    } else if (otherActiveRows.length > 0) {
+      headerTitle = "Watching";
+      badgeLabel = `${otherActiveRows.length} Active`;
+    } else {
+      headerTitle = "Up Next";
+      badgeLabel = `${upcomingCompactRows.length} Soon`;
+    }
+
+    compact = {
+      headerTitle,
+      badgeLabel,
+      rows: compactPool.slice(0, MAX_COMPACT_ROWS),
+      moreCount: Math.max(0, compactPool.length - MAX_COMPACT_ROWS),
+      emptyMessage: EMPTY_COMPACT_SNAPSHOT.emptyMessage,
+    };
+  }
+
+  return { compact, calendar };
 }

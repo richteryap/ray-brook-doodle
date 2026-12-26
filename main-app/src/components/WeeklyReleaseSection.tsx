@@ -12,6 +12,7 @@ import {
   buildWeeklyReleaseGroups,
   WeeklyScheduleCacheEntry,
 } from "../lib/weeklySchedule";
+import { refreshWidgetsFromData } from "../lib/widgetSync";
 import { LoadingSpinner } from "./LoadingSpinner";
 
 interface WeeklyReleaseSectionProps {
@@ -39,6 +40,11 @@ export function WeeklyReleaseSection({
   const [isOffline, setIsOffline] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const lastRefreshNonceRef = useRef(refreshNonce);
+  const activeShowsRef = useRef(activeShows);
+
+  useEffect(() => {
+    activeShowsRef.current = activeShows;
+  }, [activeShows]);
 
   // Hydrate cached schedules immediately for instant offline-first render
   useEffect(() => {
@@ -47,6 +53,9 @@ export function WeeklyReleaseSection({
       if (cancelled) return;
       setScheduleCache(cached);
       setIsHydrated(true);
+      if (activeShowsRef.current.length > 0) {
+        refreshWidgetsFromData(activeShowsRef.current, cached);
+      }
     });
     return () => {
       cancelled = true;
@@ -74,6 +83,7 @@ export function WeeklyReleaseSection({
         setScheduleCache(res.cache);
         setIsOffline(res.isOffline);
         setNowMs(Date.now());
+        refreshWidgetsFromData(activeShows, res.cache);
       })
       .catch(() => {
         // Keep previously hydrated cache on unexpected errors

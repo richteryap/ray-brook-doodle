@@ -8,7 +8,8 @@
     "scheme": "raybrook",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.richteryap.myapp"
     },
     "android": {
       "adaptiveIcon": {
@@ -34,7 +35,9 @@
         "expo-build-properties",
         {
           "android": {
-            "buildArchs": ["arm64-v8a"]
+            "buildArchs": [
+              "arm64-v8a"
+            ]
           }
         }
       ],
@@ -47,7 +50,46 @@
         }
       ],
       "expo-sharing",
-      "expo-image"
+      "expo-image",
+      [
+        "expo-widgets",
+        {
+          "bundleIdentifier": "com.richteryap.myapp.widgets",
+          "groupIdentifier": "group.com.richteryap.myapp",
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "RayBrookCompact",
+              "displayName": "Ray Brook · Today (2×2)",
+              "description": "Today's airing anime releases and recent active progress.",
+              "ios": null,
+              "android": {
+                "minWidth": 110,
+                "minHeight": 110,
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/CompactWidget.android.tsx"
+              }
+            },
+            {
+              "name": "RayBrookCalendar",
+              "displayName": "Ray Brook · 4-Day Release (4×4)",
+              "description": "Scrollable 4-day anime release schedule and other active series.",
+              "ios": null,
+              "android": {
+                "minWidth": 250,
+                "minHeight": 250,
+                "targetCellWidth": 4,
+                "targetCellHeight": 4,
+                "resizeMode": "both",
+                "initialLayout": "./src/widgets/CalendarWidget.android.tsx"
+              }
+            }
+          ]
+        }
+      ],
+      "expo-background-task"
     ],
     "experiments": {
       "typedRoutes": true,

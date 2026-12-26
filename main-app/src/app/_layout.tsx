@@ -4,6 +4,7 @@ import { useColorScheme } from "nativewind";
 import { useEffect } from "react";
 import "../global.css";
 import { SyncProvider } from "../lib/SyncContext";
+import "../lib/widgetBackgroundTask";
 
 export default function RootLayout() {
   const { setColorScheme } = useColorScheme();

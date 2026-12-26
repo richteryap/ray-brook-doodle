@@ -11,6 +11,11 @@ import React, {
 import { AppState } from "react-native";
 import { supabase } from "./supabase";
 import { normalizeTitle } from "./anilist";
+import {
+  registerWidgetBackgroundTask,
+  unregisterWidgetBackgroundTask,
+} from "./widgetBackgroundTask";
+import { clearWidgets, refreshWidgetsFromCache } from "./widgetSync";
 
 export type SyncStatus = "synced" | "syncing" | "offline" | "outdated";
 
@@ -165,7 +170,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   const [activeShows, setActiveShows] = useState<any[]>([]);
   const [libraryShows, setLibraryShows] = useState<any[]>([]);
   const [logs, setLogs] = useState<any[]>([]);
+  const [isLocalHydrated, setIsLocalHydrated] = useState(false);
   const isSyncingRef = useRef(false);
+  const isLocalHydratedRef = useRef(false);
 
   const activeShowsRef = useRef<any[]>([]);
   const libraryShowsRef = useRef<any[]>([]);
@@ -180,26 +187,36 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     async function loadLocalData() {
-      const cachedShows = await AsyncStorage.getItem("local_active_shows");
-      const cachedLogs = await AsyncStorage.getItem("local_logs");
-      const cachedSyncTime = await AsyncStorage.getItem("last_synced");
-      const cachedLibrary = await AsyncStorage.getItem("local_library_shows");
+      try {
+        const cachedShows = await AsyncStorage.getItem("local_active_shows");
+        const cachedLogs = await AsyncStorage.getItem("local_logs");
+        const cachedSyncTime = await AsyncStorage.getItem("last_synced");
+        const cachedLibrary = await AsyncStorage.getItem("local_library_shows");
 
-      if (cachedShows) {
-        const parsed = JSON.parse(cachedShows);
-        activeShowsRef.current = parsed;
-        setActiveShows(parsed);
+        if (cachedShows) {
+          const parsed = JSON.parse(cachedShows);
+          activeShowsRef.current = parsed;
+          setActiveShows(parsed);
+        }
+        if (cachedLibrary) {
+          const parsed = JSON.parse(cachedLibrary);
+          libraryShowsRef.current = parsed;
+          setLibraryShows(parsed);
+        }
+        if (cachedLogs) setLogs(JSON.parse(cachedLogs));
+        if (cachedSyncTime) setLastSynced(new Date(cachedSyncTime));
+      } finally {
+        isLocalHydratedRef.current = true;
+        setIsLocalHydrated(true);
       }
-      if (cachedLibrary) {
-        const parsed = JSON.parse(cachedLibrary);
-        libraryShowsRef.current = parsed;
-        setLibraryShows(parsed);
-      }
-      if (cachedLogs) setLogs(JSON.parse(cachedLogs));
-      if (cachedSyncTime) setLastSynced(new Date(cachedSyncTime));
     }
     loadLocalData();
   }, []);
+
+  useEffect(() => {
+    if (!isLocalHydrated) return;
+    void refreshWidgetsFromCache(activeShows);
+  }, [activeShows, isLocalHydrated]);
 
   const syncWithCloud = useCallback(async () => {
     if (isSyncingRef.current) return;
@@ -282,6 +299,8 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     setLogs([]);
     setLastSynced(null);
     setSyncStatus("offline");
+    clearWidgets();
+    void unregisterWidgetBackgroundTask();
 
     await AsyncStorage.multiRemove([
       "local_active_shows",
@@ -306,6 +325,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextAppState) => {
       if (nextAppState === "active") {
+        if (isLocalHydratedRef.current) {
+          void refreshWidgetsFromCache(activeShowsRef.current);
+        }
         syncWithCloud();
       }
     });
@@ -355,6 +377,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         subscribeUser(session.user.id);
+        void registerWidgetBackgroundTask();
       }
     });
 
@@ -363,6 +386,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         subscribeUser(session.user.id);
+        void registerWidgetBackgroundTask();
         if (event === "SIGNED_IN") {
           syncWithCloud();
         }
