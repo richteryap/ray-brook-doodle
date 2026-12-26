@@ -128,12 +128,15 @@ export default function DashboardView({
     Record<string, WeeklyScheduleCacheEntry>
   >({});
   const [scheduleHydrated, setScheduleHydrated] = useState(false);
+  const [isRefreshingShows, setIsRefreshingShows] = useState(false);
   const [isSyncingSchedule, setIsSyncingSchedule] = useState(false);
+  const isSyncingAll = isRefreshingShows || isSyncingSchedule;
   const [isOffline, setIsOffline] = useState(false);
   const [dayKey, setDayKey] = useState("");
   const [nowMs, setNowMs] = useState(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const lastRefreshNonceRef = useRef(0);
+  const targetUserIdRef = useRef<string | null>(initialUserId ?? null);
 
   const {
     sortedAccounts,
@@ -331,6 +334,8 @@ export default function DashboardView({
     };
 
     async function initDashboard() {
+      targetUserIdRef.current = initialUserId ?? null;
+
       if (!uid) {
         if (isMounted) setLoading(false);
         return;
@@ -373,6 +378,7 @@ export default function DashboardView({
         }
 
         const targetUserId = String(profileData[0].user_id);
+        targetUserIdRef.current = targetUserId;
         if (isMounted) setProfileName(profileData[0].display_name);
 
         const fetchShows = subscribeToShows(targetUserId);
@@ -450,9 +456,44 @@ export default function DashboardView({
     }
   };
 
-  const handleManualRefreshSchedule = () => {
-    if (isSyncingSchedule) return;
-    setRefreshNonce((prev) => prev + 1);
+  const handleManualRefresh = async () => {
+    if (isSyncingAll || !uid || error) return;
+
+    setIsRefreshingShows(true);
+    try {
+      let userId = targetUserIdRef.current;
+
+      if (!userId && !isNaN(Number(uid))) {
+        const { data: profileData, error: profileErr } = await supabase.rpc(
+          "get_public_profile",
+          { p_uid: parseInt(uid, 10) },
+        );
+
+        if (!profileErr && profileData && profileData.length > 0) {
+          userId = String(profileData[0].user_id);
+          targetUserIdRef.current = userId;
+          setProfileName(profileData[0].display_name);
+        }
+      }
+
+      if (userId) {
+        const { data: showsData, error: showsErr } = await supabase
+          .from("active_shows")
+          .select("id, show_name, latest_episode, total_episodes, updated_at")
+          .eq("user_id", userId)
+          .eq("is_archived", false)
+          .order("updated_at", { ascending: false });
+
+        if (!showsErr) {
+          setShows((showsData as Show[]) || []);
+        }
+      }
+    } catch {
+      // Preserve existing shows on network failure; still attempt schedule refresh
+    } finally {
+      setIsRefreshingShows(false);
+      setRefreshNonce((prev) => prev + 1);
+    }
   };
 
   const handleSort = (key: SortKey) => {
@@ -908,13 +949,13 @@ export default function DashboardView({
                         ? ` (${filteredShows.length} matching)`
                         : ""}
                     </p>
-                    {isSyncingSchedule && (
+                    {isSyncingAll && (
                       <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full">
                         <Loader2 className="w-3 h-3 animate-spin" />
-                        Syncing schedule...
+                        Syncing watchlist...
                       </span>
                     )}
-                    {!isSyncingSchedule && isOffline && shows.length > 0 && (
+                    {!isSyncingAll && isOffline && shows.length > 0 && (
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
                         Offline · Cached schedule
                       </span>
@@ -968,15 +1009,15 @@ export default function DashboardView({
                   </button>
 
                   <button
-                    onClick={handleManualRefreshSchedule}
-                    disabled={isSyncingSchedule || shows.length === 0}
+                    onClick={handleManualRefresh}
+                    disabled={isSyncingAll}
                     className="p-2 rounded-xl border bg-white border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-800 transition-colors disabled:opacity-50"
-                    title="Refresh release schedule"
-                    aria-label="Refresh release schedule"
+                    title="Refresh watchlist & schedule"
+                    aria-label="Refresh watchlist & schedule"
                   >
                     <RotateCw
                       className={`w-5 h-5 ${
-                        isSyncingSchedule ? "animate-spin" : ""
+                        isSyncingAll ? "animate-spin" : ""
                       }`}
                     />
                   </button>

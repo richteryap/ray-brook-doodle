@@ -21,7 +21,6 @@ import {
   Search,
   X,
   ExternalLink,
-  ArchiveRestore,
   Info,
 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -33,7 +32,7 @@ import { sanitizeCsvField } from "@/utils/csv";
 import { normalizeTitle } from "@/utils/mediaParser";
 import HowToUseGuide from "@/components/HowToUseGuide";
 
-type Tab = "settings" | "logs" | "library" | "how-to-use";
+type Tab = "settings" | "library" | "logs" | "how-to-use";
 
 interface WatchLog {
   id: string;
@@ -91,7 +90,6 @@ export default function Account() {
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [librarySearch, setLibrarySearch] = useState("");
-  const [unarchivingId, setUnarchivingId] = useState<string | null>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -205,32 +203,6 @@ export default function Account() {
     fetchLogs,
     fetchLibrary,
   ]);
-
-  const handleUnarchive = async (item: LibraryShow) => {
-    if (!currentUser || unarchivingId) return;
-    const confirmed = window.confirm(
-      `Move "${item.show_name}" back to Currently Watching?`
-    );
-    if (!confirmed) return;
-
-    setUnarchivingId(item.id);
-    setLibraryError(null);
-
-    const previousItems = libraryItems;
-    setLibraryItems((prev) => prev.filter((s) => s.id !== item.id));
-
-    const { error: updateError } = await supabase
-      .from("active_shows")
-      .update({ is_archived: false })
-      .eq("user_id", currentUser.id)
-      .eq("id", item.id);
-
-    if (updateError) {
-      setLibraryItems(previousItems);
-      setLibraryError(`Failed to unarchive "${item.show_name}".`);
-    }
-    setUnarchivingId(null);
-  };
 
   const filteredAndSortedLogs = useMemo(() => {
     const query = normalizeTitle(logsSearch);
@@ -583,17 +555,6 @@ export default function Account() {
               </button>
 
               <button
-                onClick={() => setActiveTab("logs")}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-colors ${
-                  activeTab === "logs"
-                    ? "bg-slate-900 text-white shadow-md"
-                    : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
-                }`}
-              >
-                <FileText className="w-5 h-5" /> Logs
-              </button>
-
-              <button
                 onClick={() => setActiveTab("library")}
                 className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-colors ${
                   activeTab === "library"
@@ -602,6 +563,17 @@ export default function Account() {
                 }`}
               >
                 <BookOpen className="w-5 h-5" /> Library
+              </button>
+
+              <button
+                onClick={() => setActiveTab("logs")}
+                className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl font-bold transition-colors ${
+                  activeTab === "logs"
+                    ? "bg-slate-900 text-white shadow-md"
+                    : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
+                }`}
+              >
+                <FileText className="w-5 h-5" /> Logs
               </button>
 
               <button
@@ -1175,32 +1147,17 @@ export default function Account() {
                               {items.map((item) => (
                                 <div
                                   key={item.id}
-                                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                                  className="px-4 py-3 flex items-center gap-2.5 flex-wrap hover:bg-slate-50/70 transition-colors"
                                 >
-                                  <div className="min-w-0 flex-1 flex items-center gap-2.5 flex-wrap">
-                                    <p className="text-sm font-bold text-slate-900 truncate">
-                                      {item.show_name}
-                                    </p>
-                                    {item.total_episodes !== null &&
-                                      item.total_episodes > 0 && (
-                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
-                                          {item.total_episodes} eps
-                                        </span>
-                                      )}
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUnarchive(item)}
-                                    disabled={unarchivingId === item.id}
-                                    className="shrink-0 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                                  >
-                                    {unarchivingId === item.id ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <ArchiveRestore className="w-3.5 h-3.5" />
+                                  <p className="text-sm font-bold text-slate-900 truncate">
+                                    {item.show_name}
+                                  </p>
+                                  {item.total_episodes !== null &&
+                                    item.total_episodes > 0 && (
+                                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
+                                        {item.total_episodes} eps
+                                      </span>
                                     )}
-                                    <span>Unarchive</span>
-                                  </button>
                                 </div>
                               ))}
                             </div>

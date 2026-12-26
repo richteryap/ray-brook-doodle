@@ -46,7 +46,7 @@ ray-brook/
 - Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
 - Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and live Supabase Realtime subscriptions.
 - Real-time title search filtering and automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
-- Account management center featuring **`Logs`**, **`Library`** (with safe Unarchive), and **`How to Use`** tabs alongside secure API key reveal/rotation and sanitized CSV data export, plus split-screen auth with a built-in setup guide.
+- Account management center featuring **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside secure API key reveal/rotation and sanitized CSV data export, plus split-screen auth with a built-in setup guide.
 
 ### 3. Browser Extension (`/browser-extension`)
 
