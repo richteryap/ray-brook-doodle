@@ -11,6 +11,8 @@ import {
   KeyRound,
   Code,
   Download,
+  Upload,
+  AlertTriangle,
   Settings,
   FileText,
   BookOpen,
@@ -31,6 +33,8 @@ import { supabase } from "@/lib/supabase";
 import { sanitizeCsvField } from "@/utils/csv";
 import { normalizeTitle } from "@/utils/mediaParser";
 import HowToUseGuide from "@/components/HowToUseGuide";
+import LibraryImportModal from "@/components/LibraryImportModal";
+import LibraryMatchModal from "@/components/LibraryMatchModal";
 
 type Tab = "settings" | "library" | "logs" | "how-to-use";
 
@@ -46,10 +50,22 @@ interface LibraryShow {
   show_name: string;
   latest_episode: number;
   total_episodes: number | null;
+  metadata_checked_at?: string | null;
   updated_at: string;
 }
 
 const LOGS_PAGE_SIZE = 25;
+const LIBRARY_PAGE_SIZE = 1000;
+
+function isMissingMetadataColumnError(
+  err: { code?: string | null; message?: string | null } | null | undefined,
+): boolean {
+  if (!err) return false;
+  return (
+    err.code === "42703" ||
+    /metadata_checked_at/i.test(err.message || "")
+  );
+}
 
 export default function Account() {
   const router = useRouter();
@@ -59,6 +75,8 @@ export default function Account() {
 
   const [isExporting, setIsExporting] = useState(false);
   const [generatingKey, setGeneratingKey] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [matchingShow, setMatchingShow] = useState<LibraryShow | null>(null);
 
   const [currentUser, setCurrentUser] = useState<SupabaseUser | null>(null);
   const [email, setEmail] = useState("");
@@ -90,6 +108,8 @@ export default function Account() {
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [librarySearch, setLibrarySearch] = useState("");
+  const [hasMetadataColumn, setHasMetadataColumn] = useState(true);
+  const [showUnmatchedOnly, setShowUnmatchedOnly] = useState(false);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -163,20 +183,51 @@ export default function Account() {
     setLibraryLoading(true);
     setLibraryError(null);
 
-    const { data, error: fetchError } = await supabase
-      .from("active_shows")
-      .select("id, show_name, latest_episode, total_episodes, updated_at")
-      .eq("user_id", userId)
-      .eq("is_archived", true)
-      .order("show_name", { ascending: true });
+    try {
+      const collected: LibraryShow[] = [];
+      let includeMetadata = true;
+      let offset = 0;
 
-    if (fetchError) {
-      setLibraryError("Failed to load your library.");
-    } else {
-      setLibraryItems((data as LibraryShow[]) || []);
+      while (true) {
+        const selectColumns = includeMetadata
+          ? "id, show_name, latest_episode, total_episodes, metadata_checked_at, updated_at"
+          : "id, show_name, latest_episode, total_episodes, updated_at";
+
+        const { data, error: fetchError } = await supabase
+          .from("active_shows")
+          .select(selectColumns)
+          .eq("user_id", userId)
+          .eq("is_archived", true)
+          .order("show_name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
+
+        if (fetchError) {
+          if (includeMetadata && isMissingMetadataColumnError(fetchError)) {
+            includeMetadata = false;
+            continue;
+          }
+          setLibraryError("Failed to load your library.");
+          setLibraryLoading(false);
+          return;
+        }
+
+        const batch = ((data as unknown as LibraryShow[]) || []).map((row) =>
+          includeMetadata ? row : { ...row, metadata_checked_at: null }
+        );
+        collected.push(...batch);
+        if (batch.length < LIBRARY_PAGE_SIZE) break;
+        offset += LIBRARY_PAGE_SIZE;
+      }
+
+      setHasMetadataColumn(includeMetadata);
+      setLibraryItems(collected);
       setLibraryLoaded(true);
+    } catch {
+      setLibraryError("Failed to load your library.");
+    } finally {
+      setLibraryLoading(false);
     }
-    setLibraryLoading(false);
   }, []);
 
   useEffect(() => {
@@ -221,13 +272,29 @@ export default function Account() {
     [filteredAndSortedLogs, logsVisibleCount]
   );
 
+  const unmatchedCount = useMemo(() => {
+    if (!hasMetadataColumn) return 0;
+    return libraryItems.filter(
+      (item) => item.total_episodes === null && Boolean(item.metadata_checked_at)
+    ).length;
+  }, [hasMetadataColumn, libraryItems]);
+
+  const effectiveUnmatchedOnly = showUnmatchedOnly && unmatchedCount > 0;
+
   const groupedLibrary = useMemo(() => {
     const query = normalizeTitle(librarySearch);
-    const filtered = query
-      ? libraryItems.filter((item) =>
-          normalizeTitle(item.show_name).includes(query)
-        )
-      : libraryItems;
+    const filtered = libraryItems.filter((item) => {
+      if (
+        effectiveUnmatchedOnly &&
+        !(item.total_episodes === null && Boolean(item.metadata_checked_at))
+      ) {
+        return false;
+      }
+      if (query && !normalizeTitle(item.show_name).includes(query)) {
+        return false;
+      }
+      return true;
+    });
 
     const groups = new Map<string, LibraryShow[]>();
     for (const item of filtered) {
@@ -246,7 +313,54 @@ export default function Account() {
       if (b === "#") return 1;
       return a.localeCompare(b);
     });
-  }, [libraryItems, librarySearch]);
+  }, [libraryItems, librarySearch, effectiveUnmatchedOnly]);
+
+  const handleImportComplete = useCallback(
+    (summary: {
+      imported: number;
+      skipped: number;
+      missingMetadataColumn: boolean;
+    }) => {
+      setLibraryLoaded(false);
+      setLibraryError(null);
+      setError(null);
+      const skippedPart =
+        summary.skipped > 0 ? ` (${summary.skipped} skipped)` : "";
+      const migrationNote = summary.missingMetadataColumn
+        ? " Note: run the metadata_checked_at SQL migration to enable background episode enrichment."
+        : "";
+      setSuccess(
+        `Imported ${summary.imported} series into your Library${skippedPart}.${migrationNote}`
+      );
+    },
+    []
+  );
+
+  const handleMatchedShow = useCallback(
+    (id: string, totalEpisodes: number, checkedAt: string) => {
+      setLibraryItems((prev) => {
+        const next = prev.map((row) =>
+          row.id === id
+            ? {
+                ...row,
+                total_episodes: totalEpisodes,
+                latest_episode: totalEpisodes,
+                metadata_checked_at: checkedAt,
+              }
+            : row
+        );
+        const remainingUnmatched = next.filter(
+          (row) =>
+            row.total_episodes === null && Boolean(row.metadata_checked_at)
+        ).length;
+        if (remainingUnmatched === 0) {
+          setShowUnmatchedOnly(false);
+        }
+        return next;
+      });
+    },
+    []
+  );
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -860,6 +974,26 @@ export default function Account() {
                             {isExporting ? "Exporting" : "Export"}
                           </button>
                         </div>
+
+                        <div className="flex items-center justify-between bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              Import Data
+                            </p>
+                            <p className="text-sm text-slate-500">
+                              Bulk import completed titles into your Library via
+                              CSV or paste
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setIsImportModalOpen(true)}
+                            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2 shrink-0 cursor-pointer"
+                          >
+                            <Upload className="w-4 h-4" />
+                            Import
+                          </button>
+                        </div>
                       </div>
                     </section>
                   </>
@@ -1045,6 +1179,30 @@ export default function Account() {
                 {/* LIBRARY TAB */}
                 {activeTab === "library" && (
                   <div className="space-y-4">
+                    {!libraryLoading && unmatchedCount > 0 && (
+                      <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          <p className="text-xs font-medium text-amber-900">
+                            {unmatchedCount}{" "}
+                            {unmatchedCount === 1 ? "title" : "titles"}{" "}
+                            couldn&apos;t auto-match episode counts
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setShowUnmatchedOnly((prev) => !prev)
+                          }
+                          className="self-start sm:self-center shrink-0 px-3 py-1.5 bg-white border border-amber-300 text-amber-800 font-bold text-xs rounded-lg hover:bg-amber-100/60 transition-colors cursor-pointer"
+                        >
+                          {effectiveUnmatchedOnly
+                            ? "Show all"
+                            : "Show unmatched only"}
+                        </button>
+                      </div>
+                    )}
+
                     {/* Controls Bar */}
                     <div className="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
                       <div className="relative flex-1">
@@ -1125,7 +1283,11 @@ export default function Account() {
                         <p className="text-sm text-slate-500 max-w-sm">
                           {libraryItems.length === 0
                             ? "Completed and archived series will appear here in alphabetical order."
-                            : `No library titles match "${librarySearch}".`}
+                            : effectiveUnmatchedOnly
+                              ? librarySearch
+                                ? `No unmatched titles match "${librarySearch}".`
+                                : "All titles have matched episode counts."
+                              : `No library titles match "${librarySearch}".`}
                         </p>
                       </div>
                     )}
@@ -1144,22 +1306,54 @@ export default function Account() {
                               </span>
                             </div>
                             <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-white">
-                              {items.map((item) => (
-                                <div
-                                  key={item.id}
-                                  className="px-4 py-3 flex items-center gap-2.5 flex-wrap hover:bg-slate-50/70 transition-colors"
-                                >
-                                  <p className="text-sm font-bold text-slate-900 truncate">
-                                    {item.show_name}
-                                  </p>
-                                  {item.total_episodes !== null &&
-                                    item.total_episodes > 0 && (
-                                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
-                                        {item.total_episodes} eps
-                                      </span>
+                              {items.map((item) => {
+                                const isPending =
+                                  hasMetadataColumn &&
+                                  item.total_episodes === null &&
+                                  !item.metadata_checked_at;
+                                const isUnmatched =
+                                  hasMetadataColumn &&
+                                  item.total_episodes === null &&
+                                  Boolean(item.metadata_checked_at);
+
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+                                      <p className="text-sm font-bold text-slate-900 truncate">
+                                        {item.show_name}
+                                      </p>
+                                      {item.total_episodes !== null &&
+                                        item.total_episodes > 0 && (
+                                          <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
+                                            {item.total_episodes} eps
+                                          </span>
+                                        )}
+                                      {isPending && (
+                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500">
+                                          Pending
+                                        </span>
+                                      )}
+                                      {isUnmatched && (
+                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-700">
+                                          Unmatched
+                                        </span>
+                                      )}
+                                    </div>
+                                    {isUnmatched && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setMatchingShow(item)}
+                                        className="shrink-0 px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                      >
+                                        Match
+                                      </button>
                                     )}
-                                </div>
-                              ))}
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         ))}
@@ -1180,6 +1374,23 @@ export default function Account() {
           </div>
         </div>
       </main>
+
+      {currentUser && (
+        <>
+          <LibraryImportModal
+            isOpen={isImportModalOpen}
+            userId={currentUser.id}
+            onClose={() => setIsImportModalOpen(false)}
+            onImportComplete={handleImportComplete}
+          />
+          <LibraryMatchModal
+            item={matchingShow}
+            userId={currentUser.id}
+            onClose={() => setMatchingShow(null)}
+            onMatched={handleMatchedShow}
+          />
+        </>
+      )}
     </div>
   );
 }

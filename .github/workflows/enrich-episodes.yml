@@ -1,0 +1,47 @@
+name: Enrich Library Episodes
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      batch_limit:
+        description: "Max pending archived titles to process (1-60)"
+        required: false
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: enrich-library-episodes
+  cancel-in-progress: false
+
+jobs:
+  enrich-episodes:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+          sparse-checkout-cone-mode: true
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run episode enrichment worker
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_ISSUE_MENTION: ${{ vars.GITHUB_ISSUE_MENTION }}
+          BATCH_LIMIT: ${{ inputs.batch_limit || '30' }}
+          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/enrich-episodes.mjs

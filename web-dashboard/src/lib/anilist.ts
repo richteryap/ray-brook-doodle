@@ -329,3 +329,198 @@ export async function syncWeeklySchedules(
 
   return { cache: nextCache, isOffline: false, fetchedCount };
 }
+
+export interface AniListSearchMatch {
+  id: number;
+  title: string;
+  romajiTitle: string;
+  nativeTitle: string;
+  episodes: number | null;
+  status: string;
+  seasonYear: number | null;
+  format: string | null;
+}
+
+interface AniListSearchMediaRaw {
+  id?: number | null;
+  title?: {
+    english?: string | null;
+    romaji?: string | null;
+    native?: string | null;
+  } | null;
+  episodes?: number | null;
+  status?: string | null;
+  seasonYear?: number | null;
+  format?: string | null;
+}
+
+export interface AniListSearchResponse {
+  results: AniListSearchMatch[];
+  error: string | null;
+}
+
+const RATE_LIMIT_ERROR =
+  "AniList rate limit reached — please wait a moment and try again.";
+const NETWORK_ERROR =
+  "Offline or network error — couldn't reach AniList.";
+
+async function fetchAnimeSearchPage(
+  search: string,
+  signal?: AbortSignal,
+): Promise<{
+  ok: boolean;
+  media: AniListSearchMediaRaw[];
+  error: string | null;
+  aborted?: boolean;
+}> {
+  try {
+    const response = await fetch("/api/anilist", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        query: `query ($search: String) {
+          Page(page: 1, perPage: 10) {
+            media(search: $search, type: ANIME, sort: SEARCH_MATCH, status_in: [FINISHED, RELEASING, HIATUS]) {
+              id
+              title { english romaji native }
+              episodes
+              status
+              seasonYear
+              format
+            }
+          }
+        }`,
+        variables: { search },
+      }),
+      signal,
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        media: [],
+        error: response.status === 429 ? RATE_LIMIT_ERROR : NETWORK_ERROR,
+      };
+    }
+
+    const json = (await response.json()) as {
+      data?: { Page?: { media?: AniListSearchMediaRaw[] } };
+      errors?: unknown[];
+    };
+
+    if (
+      !json?.data?.Page?.media ||
+      (Array.isArray(json.errors) && json.errors.length > 0)
+    ) {
+      return { ok: false, media: [], error: NETWORK_ERROR };
+    }
+
+    return { ok: true, media: json.data.Page.media, error: null };
+  } catch (err: unknown) {
+    if (
+      signal?.aborted ||
+      (err instanceof Error && err.name === "AbortError")
+    ) {
+      return { ok: false, media: [], error: null, aborted: true };
+    }
+    return { ok: false, media: [], error: NETWORK_ERROR };
+  }
+}
+
+function mapAniListSearchMatches(
+  media: AniListSearchMediaRaw[],
+): AniListSearchMatch[] {
+  return media
+    .filter((m): m is AniListSearchMediaRaw & { id: number } =>
+      typeof m.id === "number",
+    )
+    .map((m) => {
+      const english = m.title?.english?.trim() || "";
+      const romaji = m.title?.romaji?.trim() || "";
+      const native = m.title?.native?.trim() || "";
+      const episodes =
+        typeof m.episodes === "number" &&
+        Number.isInteger(m.episodes) &&
+        m.episodes > 0
+          ? m.episodes
+          : null;
+
+      return {
+        id: m.id,
+        title: english || romaji || native || "Untitled",
+        romajiTitle: romaji,
+        nativeTitle: native,
+        episodes,
+        status: m.status || "UNKNOWN",
+        seasonYear: typeof m.seasonYear === "number" ? m.seasonYear : null,
+        format: m.format || null,
+      };
+    });
+}
+
+/**
+ * Searches AniList anime titles via the Next.js `/api/anilist` rewrite,
+ * returning both matched results and a user-facing error message for
+ * rate limits (`429`) or offline/network failures. Never throws uncaught exceptions.
+ */
+export async function searchAnimeTitlesWithStatus(
+  query: string,
+  signal?: AbortSignal,
+): Promise<AniListSearchResponse> {
+  try {
+    const trimmed = query.trim();
+    if (!trimmed) return { results: [], error: null };
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return { results: [], error: NETWORK_ERROR };
+    }
+
+    const cleaned = cleanSearchQuery(trimmed);
+    if (!cleaned) return { results: [], error: null };
+
+    let result = await fetchAnimeSearchPage(cleaned, signal);
+    if (signal?.aborted || result.aborted) {
+      return { results: [], error: null };
+    }
+
+    if (
+      result.ok &&
+      result.media.length === 0 &&
+      /['\u2018\u2019`´]/.test(trimmed)
+    ) {
+      const curlyQuery = cleaned.replace(/'/g, "\u2019");
+      if (curlyQuery !== cleaned) {
+        result = await fetchAnimeSearchPage(curlyQuery, signal);
+        if (signal?.aborted || result.aborted) {
+          return { results: [], error: null };
+        }
+      }
+    }
+
+    if (!result.ok) {
+      return { results: [], error: result.error || NETWORK_ERROR };
+    }
+
+    return {
+      results: mapAniListSearchMatches(result.media),
+      error: null,
+    };
+  } catch {
+    return { results: [], error: NETWORK_ERROR };
+  }
+}
+
+/**
+ * Searches AniList anime titles via the Next.js `/api/anilist` rewrite.
+ * Reuses `cleanSearchQuery` and retries once with curly apostrophes on 0 results.
+ * Never throws uncaught exceptions.
+ */
+export async function searchAnimeTitles(
+  query: string,
+  signal?: AbortSignal,
+): Promise<AniListSearchMatch[]> {
+  const { results } = await searchAnimeTitlesWithStatus(query, signal);
+  return results;
+}
