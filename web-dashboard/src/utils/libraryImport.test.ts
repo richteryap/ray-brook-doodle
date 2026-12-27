@@ -220,4 +220,27 @@ describe('chunkArray & formatSkippedReport', () => {
       ]),
     ).toBe('Row 2: Steins;Gate — Already in Library\nRow 5: (empty row) — Empty / invalid row');
   });
+
+  it('round-trips the 4-column Library Export CSV cleanly (preserving totals, null, and formula-escaped titles)', () => {
+    const exportedCsv = [
+      'Show Name,Latest Episode,Total Episodes,Last Watched',
+      '"Frieren: Beyond Journey’s End",28,"28","Dec 28, 2026, 4:00 AM"',
+      '"\'+Tic Elder Sister",12,"12","Dec 28, 2026, 4:00 AM"',
+      '"Unenriched Show",0,"","Dec 28, 2026, 4:00 AM"',
+    ].join('\n');
+
+    const plan = buildImportDryRunPlan({
+      input: exportedCsv,
+      mode: 'csv',
+      existingShows: [],
+    });
+
+    expect(plan.detectedHeader).toBe(true);
+    expect(plan.skipped).toEqual([]);
+    expect(plan.ready.map((r) => ({ showName: r.showName, totalEpisodes: r.totalEpisodes }))).toEqual([
+      { showName: 'Frieren: Beyond Journey’s End', totalEpisodes: 28 },
+      { showName: '+Tic Elder Sister', totalEpisodes: 12 },
+      { showName: 'Unenriched Show', totalEpisodes: null },
+    ]);
+  });
 });

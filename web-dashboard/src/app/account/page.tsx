@@ -73,7 +73,9 @@ export default function Account() {
   const [saving, setSaving] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
 
-  const [isExporting, setIsExporting] = useState(false);
+  const [exportingType, setExportingType] = useState<"library" | "logs" | null>(
+    null
+  );
   const [generatingKey, setGeneratingKey] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [matchingShow, setMatchingShow] = useState<LibraryShow | null>(null);
@@ -427,74 +429,128 @@ export default function Account() {
     await handleGenerateApiKey();
   };
 
-  const handleExportData = async () => {
-    if (!currentUser) return;
-    setIsExporting(true);
+  const downloadCsvFile = (csvContent: string, fileName: string) => {
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const formatExportTimestamp = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+  const handleExportLibrary = async () => {
+    if (!currentUser || exportingType) return;
+    setExportingType("library");
     setError(null);
     setSuccess(null);
 
     try {
-      const { data, error } = await supabase
-        .from("active_shows")
-        .select(
-          "show_name, latest_episode, total_episodes, is_archived, updated_at"
-        )
-        .eq("user_id", currentUser.id);
+      const allLibrary: LibraryShow[] = [];
+      let offset = 0;
 
-      if (error) throw error;
+      while (true) {
+        const { data, error: fetchError } = await supabase
+          .from("active_shows")
+          .select("id, show_name, latest_episode, total_episodes, updated_at")
+          .eq("user_id", currentUser.id)
+          .eq("is_archived", true)
+          .order("show_name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
 
-      let csvContent =
-        "Show Name,Latest Episode,Total Episodes,Collection,Last Watched\n";
-
-      if (data) {
-        data.forEach((show) => {
-          const safeName = sanitizeCsvField(show.show_name);
-          const latestEp = show.latest_episode || 0;
-          const totalEp =
-            show.total_episodes !== null && show.total_episodes !== undefined
-              ? sanitizeCsvField(show.total_episodes)
-              : '""';
-          const collection = sanitizeCsvField(
-            show.is_archived ? "Library" : "Currently Watching"
-          );
-
-          const dateWatched = new Date(show.updated_at).toLocaleString(
-            "en-US",
-            {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-              hour: "numeric",
-              minute: "2-digit",
-              hour12: true,
-            }
-          );
-          const safeDate = sanitizeCsvField(dateWatched);
-
-          csvContent += `${safeName},${latestEp},${totalEp},${collection},${safeDate}\n`;
-        });
+        if (fetchError) throw fetchError;
+        const page = (data as LibraryShow[]) || [];
+        allLibrary.push(...page);
+        if (page.length < LIBRARY_PAGE_SIZE) break;
+        offset += LIBRARY_PAGE_SIZE;
       }
 
-      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `raybrook_watchlist_${
-        new Date().toISOString().split("T")[0]
-      }.csv`;
+      let csvContent = "Show Name,Latest Episode,Total Episodes,Last Watched\n";
+      allLibrary.forEach((show) => {
+        const safeName = sanitizeCsvField(show.show_name);
+        const latestEp = show.latest_episode || 0;
+        const totalEp =
+          show.total_episodes !== null && show.total_episodes !== undefined
+            ? sanitizeCsvField(show.total_episodes)
+            : '""';
+        const safeDate = sanitizeCsvField(
+          formatExportTimestamp(show.updated_at)
+        );
+        csvContent += `${safeName},${latestEp},${totalEp},${safeDate}\n`;
+      });
 
-      document.body.appendChild(link);
-      link.click();
-
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-
-      setSuccess("Watchlist exported as CSV successfully!");
+      downloadCsvFile(
+        csvContent,
+        `raybrook_library_${new Date().toISOString().split("T")[0]}.csv`
+      );
+      setSuccess("Library exported as CSV successfully!");
     } catch (err: unknown) {
-      console.error("Export error:", err);
-      setError("Failed to export watchlist data.");
+      console.error("Library export error:", err);
+      setError("Failed to export library data.");
     } finally {
-      setIsExporting(false);
+      setExportingType(null);
+    }
+  };
+
+  const handleExportLogs = async () => {
+    if (!currentUser || exportingType) return;
+    setExportingType("logs");
+    setError(null);
+    setSuccess(null);
+
+    try {
+      const allLogs: WatchLog[] = [];
+      let offset = 0;
+
+      while (true) {
+        const { data, error: fetchError } = await supabase
+          .from("logs")
+          .select("id, show_name, episode, created_at")
+          .eq("user_id", currentUser.id)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
+
+        if (fetchError) throw fetchError;
+        const page = (data as WatchLog[]) || [];
+        allLogs.push(...page);
+        if (page.length < LIBRARY_PAGE_SIZE) break;
+        offset += LIBRARY_PAGE_SIZE;
+      }
+
+      let csvContent = "Show Name,Episode,Timestamp\n";
+      allLogs.forEach((entry) => {
+        const safeName = sanitizeCsvField(entry.show_name);
+        const ep = entry.episode || 0;
+        const safeDate = sanitizeCsvField(
+          formatExportTimestamp(entry.created_at)
+        );
+        csvContent += `${safeName},${ep},${safeDate}\n`;
+      });
+
+      downloadCsvFile(
+        csvContent,
+        `raybrook_logs_${new Date().toISOString().split("T")[0]}.csv`
+      );
+      setSuccess("Watch logs exported as CSV successfully!");
+    } catch (err: unknown) {
+      console.error("Logs export error:", err);
+      setError("Failed to export watch logs.");
+    } finally {
+      setExportingType(null);
     }
   };
 
@@ -955,23 +1011,50 @@ export default function Account() {
                         <div className="flex items-center justify-between bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
                           <div>
                             <p className="font-bold text-slate-900">
-                              Export Data
+                              Export Library
                             </p>
                             <p className="text-sm text-slate-500">
-                              Download your watchlist as a CSV file
+                              Download your completed Library as a CSV file
                             </p>
                           </div>
                           <button
-                            onClick={handleExportData}
-                            disabled={isExporting}
-                            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2"
+                            type="button"
+                            onClick={handleExportLibrary}
+                            disabled={exportingType !== null}
+                            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2 shrink-0 disabled:opacity-50 cursor-pointer"
                           >
-                            {isExporting ? (
+                            {exportingType === "library" ? (
                               <Loader2 className="w-4 h-4 animate-spin" />
                             ) : (
                               <Download className="w-4 h-4" />
                             )}
-                            {isExporting ? "Exporting" : "Export"}
+                            {exportingType === "library"
+                              ? "Exporting"
+                              : "Export"}
+                          </button>
+                        </div>
+
+                        <div className="flex items-center justify-between bg-slate-50 px-4 py-2 rounded-xl border border-slate-100">
+                          <div>
+                            <p className="font-bold text-slate-900">
+                              Export Logs
+                            </p>
+                            <p className="text-sm text-slate-500">
+                              Download your watch logs history as a CSV file
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleExportLogs}
+                            disabled={exportingType !== null}
+                            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-lg hover:bg-slate-50 transition-colors flex items-center gap-2 shrink-0 disabled:opacity-50 cursor-pointer"
+                          >
+                            {exportingType === "logs" ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Download className="w-4 h-4" />
+                            )}
+                            {exportingType === "logs" ? "Exporting" : "Export"}
                           </button>
                         </div>
 

@@ -1,5 +1,6 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import NetInfo from "@react-native-community/netinfo";
 import * as Clipboard from "expo-clipboard";
 import * as Crypto from "expo-crypto";
 import { File, Paths } from "expo-file-system";
@@ -31,7 +32,7 @@ export default function AccountScreen() {
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
-  const { activeShows, logs, clearData } = useSync();
+  const { libraryShows, logs, clearData } = useSync();
   const [email, setEmail] = useState("");
   const [username, setUsername] = useState("Loading...");
   const [publicUid, setPublicUid] = useState("Loading...");
@@ -44,7 +45,9 @@ export default function AccountScreen() {
   const [confirmEditValue, setConfirmEditValue] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
+  const [exportingType, setExportingType] = useState<"library" | "logs" | null>(
+    null,
+  );
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [isKeyVisible, setIsKeyVisible] = useState(false);
   const [popupVisible, setPopupVisible] = useState(false);
@@ -271,72 +274,163 @@ export default function AccountScreen() {
     return `"${str.replace(/"/g, '""')}"`;
   };
 
-  const handleExportData = async () => {
+  const formatExportTimestamp = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    });
+
+  const shareCsvFile = async (
+    csvContent: string,
+    fileName: string,
+    dialogTitle: string,
+    successMessage: string,
+  ) => {
+    if (Platform.OS === "web") {
+      const blob = new Blob([csvContent], {
+        type: "text/csv;charset=utf-8;",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.setAttribute("href", url);
+      link.setAttribute("download", fileName);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      showPopup("Export Complete", successMessage);
+      return;
+    }
+
+    const file = new File(Paths.document, fileName);
+    if (!file.exists) {
+      file.create();
+    }
+    file.write(csvContent);
+
+    if (await Sharing.isAvailableAsync()) {
+      await Sharing.shareAsync(file.uri, {
+        mimeType: "text/csv",
+        dialogTitle,
+      });
+    } else {
+      showPopup(
+        "Export Failed",
+        "File sharing is not supported on this device.",
+      );
+    }
+  };
+
+  const handleExportLibrary = async () => {
+    if (exportingType) return;
     try {
-      setIsExporting(true);
+      setExportingType("library");
 
-      let csvContent =
-        "Record Type,Show Name,Current Episode,Total Episodes,Timestamp\n";
+      const archivedShows = (libraryShows || [])
+        .filter((show) => show.is_archived !== false)
+        .slice()
+        .sort((a, b) => a.show_name.localeCompare(b.show_name));
 
-      if (activeShows) {
-        activeShows.forEach((show) => {
-          const safeTitle = sanitizeCsvField(show.show_name);
-          const safeTotal = show.total_episodes !== null && show.total_episodes !== undefined ? sanitizeCsvField(show.total_episodes) : '"N/A"';
-          csvContent += `Active Show,${safeTitle},${show.latest_episode || 0},${safeTotal},${show.updated_at}\n`;
-        });
-      }
-
-      if (logs) {
-        logs.forEach((log) => {
-          const safeTitle = sanitizeCsvField(log.show_name);
-          csvContent += `Watch Log,${safeTitle},${log.episode || 0},N/A,${log.created_at}\n`;
-        });
-      }
-
-      const fileName = `Watchlist_Export_${new Date().toISOString().split("T")[0]}.csv`;
-
-      if (Platform.OS === "web") {
-        const blob = new Blob([csvContent], {
-          type: "text/csv;charset=utf-8;",
-        });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.setAttribute("href", url);
-        link.setAttribute("download", fileName);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        setIsExporting(false);
-        showPopup("Export Complete", "Your CSV file has been downloaded.");
-        return;
-      }
-
-      const file = new File(Paths.document, fileName);
-      if (!file.exists) {
-        file.create();
-      }
-      file.write(csvContent);
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(file.uri, {
-          mimeType: "text/csv",
-          dialogTitle: "Export Watchlist Data",
-        });
-      } else {
-        showPopup(
-          "Export Failed",
-          "File sharing is not supported on this device.",
+      let csvContent = "Show Name,Latest Episode,Total Episodes,Last Watched\n";
+      archivedShows.forEach((show) => {
+        const safeName = sanitizeCsvField(show.show_name);
+        const latestEp = show.latest_episode || 0;
+        const totalEp =
+          show.total_episodes !== null && show.total_episodes !== undefined
+            ? sanitizeCsvField(show.total_episodes)
+            : '""';
+        const safeDate = sanitizeCsvField(
+          formatExportTimestamp(show.updated_at),
         );
-      }
+        csvContent += `${safeName},${latestEp},${totalEp},${safeDate}\n`;
+      });
 
-      setIsExporting(false);
+      const fileName = `raybrook_library_${new Date().toISOString().split("T")[0]}.csv`;
+      await shareCsvFile(
+        csvContent,
+        fileName,
+        "Export Library Data",
+        "Your Library CSV file has been downloaded.",
+      );
     } catch (error: any) {
-      setIsExporting(false);
       showPopup(
         "Export Failed",
         error.message || "An unexpected error occurred.",
       );
+    } finally {
+      setExportingType(null);
+    }
+  };
+
+  const handleExportLogs = async () => {
+    if (exportingType) return;
+    try {
+      setExportingType("logs");
+
+      let exportLogs = logs || [];
+      try {
+        const netState = await NetInfo.fetch();
+        if (netState.isConnected) {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+
+          if (session?.user) {
+            const pageSize = 1000;
+            const fetchedLogs: any[] = [];
+            let offset = 0;
+
+            while (true) {
+              const { data, error: fetchError } = await supabase
+                .from("logs")
+                .select("id, show_name, episode, created_at")
+                .eq("user_id", session.user.id)
+                .order("created_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(offset, offset + pageSize - 1);
+
+              if (fetchError) throw fetchError;
+              const page = data || [];
+              fetchedLogs.push(...page);
+              if (page.length < pageSize) break;
+              offset += pageSize;
+            }
+
+            exportLogs = fetchedLogs;
+          }
+        }
+      } catch {
+        // Fall back to cached local logs if offline or Supabase query fails
+      }
+
+      let csvContent = "Show Name,Episode,Timestamp\n";
+      exportLogs.forEach((log) => {
+        const safeName = sanitizeCsvField(log.show_name);
+        const ep = log.episode || 0;
+        const safeDate = sanitizeCsvField(
+          formatExportTimestamp(log.created_at),
+        );
+        csvContent += `${safeName},${ep},${safeDate}\n`;
+      });
+
+      const fileName = `raybrook_logs_${new Date().toISOString().split("T")[0]}.csv`;
+      await shareCsvFile(
+        csvContent,
+        fileName,
+        "Export Watch Logs",
+        "Your Watch Logs CSV file has been downloaded.",
+      );
+    } catch (error: any) {
+      showPopup(
+        "Export Failed",
+        error.message || "An unexpected error occurred.",
+      );
+    } finally {
+      setExportingType(null);
     }
   };
 
@@ -555,14 +649,33 @@ export default function AccountScreen() {
 
             <TouchableOpacity
               activeOpacity={0.7}
-              onPress={handleExportData}
-              disabled={isExporting}
+              onPress={handleExportLibrary}
+              disabled={exportingType !== null}
+              className="flex-row items-center justify-between px-3 py-3 border-b border-slate-400/20 dark:border-slate-500/20"
+            >
+              <View className="flex-row items-center">
+                <Feather name="book-open" size={18} color={iconMuted} />
+                <Text className="ml-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  {exportingType === "library"
+                    ? "Exporting Library..."
+                    : "Export Library"}
+                </Text>
+              </View>
+              <Feather name="download" size={18} color={iconMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleExportLogs}
+              disabled={exportingType !== null}
               className="flex-row items-center justify-between px-3 py-3"
             >
               <View className="flex-row items-center">
-                <Feather name="database" size={18} color={iconMuted} />
+                <Feather name="file-text" size={18} color={iconMuted} />
                 <Text className="ml-3 text-sm font-medium text-slate-700 dark:text-slate-200">
-                  {isExporting ? "Exporting..." : "Export Data"}
+                  {exportingType === "logs"
+                    ? "Exporting Logs..."
+                    : "Export Logs"}
                 </Text>
               </View>
               <Feather name="download" size={18} color={iconMuted} />
