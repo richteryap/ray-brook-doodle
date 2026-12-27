@@ -7,6 +7,7 @@ import {
   cleanSearchQuery,
   findConfidentAniListMatch,
   formatCodeCell,
+  normalizeLooseTitle,
   normalizeTitle,
   runEnrichment,
   UNMATCHED_ISSUE_TITLE,
@@ -129,6 +130,63 @@ describe('findConfidentAniListMatch', () => {
     const match = findConfidentAniListMatch(mediaList, "Frieren's Journey Season 2");
     assert.equal(match?.id, 300);
     assert.equal(match?.episodes, 10);
+  });
+
+  it('matches punctuation-insensitive official titles and synonyms uniquely', () => {
+    assert.equal(normalizeLooseTitle('AHO-GIRL'), 'aho girl');
+    assert.equal(normalizeLooseTitle('Angel Beats!'), 'angel beats');
+    assert.equal(
+      normalizeLooseTitle('Battle in 5 seconds after meeting.'),
+      'battle in 5 seconds after meeting',
+    );
+
+    assert.equal(
+      findConfidentAniListMatch(
+        [{ id: 98251, title: { english: 'AHO-GIRL', romaji: 'Aho-Girl' }, synonyms: [], episodes: 12 }],
+        'Aho Girl',
+      )?.episodes,
+      12,
+    );
+    assert.equal(
+      findConfidentAniListMatch(
+        [{ id: 6547, title: { english: 'Angel Beats!', romaji: 'Angel Beats!' }, synonyms: [], episodes: 13 }],
+        'Angel Beats',
+      )?.episodes,
+      13,
+    );
+    assert.equal(
+      findConfidentAniListMatch(
+        [
+          {
+            id: 126047,
+            title: { english: 'Battle Game in 5 Seconds', romaji: 'Deatte 5-byou de Battle' },
+            synonyms: ['Battle in 5 seconds after meeting.'],
+            episodes: 12,
+          },
+        ],
+        'Battle in 5 Seconds after Meeting',
+      )?.episodes,
+      12,
+    );
+  });
+
+  it('rejects ambiguous punctuation-insensitive ties and unrelated partial matches', () => {
+    const ambiguous = [
+      { id: 1, title: { english: 'K-ON!', romaji: 'K-ON!' }, synonyms: [], episodes: 13 },
+      { id: 2, title: { english: 'K-ON!!', romaji: 'K-ON!!' }, synonyms: [], episodes: 26 },
+    ];
+    assert.equal(findConfidentAniListMatch(ambiguous, 'K-ON'), null);
+    assert.equal(findConfidentAniListMatch(ambiguous, 'K-ON!')?.id, 1);
+
+    const unrelated = [
+      {
+        id: 217391,
+        title: { english: '1999! Occult Countermeasures Department', romaji: '1999!' },
+        synonyms: ['1999! Arcane Incident Department'],
+        episodes: 8,
+      },
+    ];
+    assert.equal(findConfidentAniListMatch(unrelated, 'Arcane'), null);
   });
 });
 

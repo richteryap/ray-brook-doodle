@@ -85,11 +85,18 @@ function hasValidEpisodes(media) {
   );
 }
 
+export function normalizeLooseTitle(title) {
+  const norm = normalizeTitle(title);
+  if (!norm) return '';
+  return norm.replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
 /**
- * Strict 2-pass canonical match:
- * Pass 1: exact normalized match against official title.{english,romaji,native} with integer episodes > 0.
- * Pass 2: exact normalized match against synonyms with integer episodes > 0.
- * Never falls back to mediaList[0].
+ * Strict 4-pass canonical match (all passes require integer episodes > 0; never falls back to mediaList[0]):
+ * Pass 1: exact normalized match against official title.{english,romaji,native}.
+ * Pass 2: exact normalized match against synonyms.
+ * Pass 3: punctuation-insensitive match against official titles (only if unique match).
+ * Pass 4: punctuation-insensitive match against synonyms (only if unique match).
  */
 export function findConfidentAniListMatch(mediaList, showName) {
   const targetNorm = normalizeTitle(showName);
@@ -97,19 +104,37 @@ export function findConfidentAniListMatch(mediaList, showName) {
     return null;
   }
 
-  const officialMatch = mediaList.find((m) => {
-    if (!hasValidEpisodes(m)) return false;
-    const titles = [m?.title?.english, m?.title?.romaji, m?.title?.native].filter(Boolean);
-    return titles.some((t) => normalizeTitle(t) === targetNorm);
-  });
+  const validMedia = mediaList.filter((m) => hasValidEpisodes(m));
+  if (validMedia.length === 0) return null;
+
+  const getOfficialTitles = (m) =>
+    [m?.title?.english, m?.title?.romaji, m?.title?.native].filter(Boolean);
+  const getSynonyms = (m) =>
+    Array.isArray(m?.synonyms) ? m.synonyms.filter(Boolean) : [];
+
+  const officialMatch = validMedia.find((m) =>
+    getOfficialTitles(m).some((t) => normalizeTitle(t) === targetNorm),
+  );
   if (officialMatch) return officialMatch;
 
-  const synonymMatch = mediaList.find((m) => {
-    if (!hasValidEpisodes(m)) return false;
-    const synonyms = Array.isArray(m?.synonyms) ? m.synonyms.filter(Boolean) : [];
-    return synonyms.some((s) => normalizeTitle(s) === targetNorm);
-  });
-  return synonymMatch || null;
+  const synonymMatch = validMedia.find((m) =>
+    getSynonyms(m).some((s) => normalizeTitle(s) === targetNorm),
+  );
+  if (synonymMatch) return synonymMatch;
+
+  const targetLoose = normalizeLooseTitle(showName);
+  if (!targetLoose) return null;
+
+  const looseOfficialMatches = validMedia.filter((m) =>
+    getOfficialTitles(m).some((t) => normalizeLooseTitle(t) === targetLoose),
+  );
+  if (looseOfficialMatches.length === 1) return looseOfficialMatches[0];
+  if (looseOfficialMatches.length > 1) return null;
+
+  const looseSynonymMatches = validMedia.filter((m) =>
+    getSynonyms(m).some((s) => normalizeLooseTitle(s) === targetLoose),
+  );
+  return looseSynonymMatches.length === 1 ? looseSynonymMatches[0] : null;
 }
 
 /**
