@@ -65,6 +65,28 @@ function stripBom(text: string): string {
 }
 
 /**
+ * Decodes raw CSV bytes cleanly across UTF-8, UTF-16LE/BE (BOM), and Windows-1252 (Excel ANSI).
+ * Prevents replacement characters (``, U+FFFD) on accented/smart-quote titles like `Yakuza Fiancé`.
+ */
+export function decodeCsvBytes(input: ArrayBuffer | Uint8Array): string {
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  if (bytes.length >= 2) {
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+      return new TextDecoder('utf-16le').decode(bytes);
+    }
+    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+      return new TextDecoder('utf-16be').decode(bytes);
+    }
+  }
+
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/**
  * RFC-4180 CSV parser supporting UTF-8 BOM stripping, quoted fields, escaped `""`,
  * commas and embedded newlines inside quoted cells, and CRLF / LF / CR endings.
  * Collapses newlines inside quoted fields to a single space so titles remain single-line.

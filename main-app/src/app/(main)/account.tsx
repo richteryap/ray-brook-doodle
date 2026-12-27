@@ -290,8 +290,9 @@ export default function AccountScreen() {
     dialogTitle: string,
     successMessage: string,
   ) => {
+    const contentWithBom = "\uFEFF" + csvContent;
     if (Platform.OS === "web") {
-      const blob = new Blob([csvContent], {
+      const blob = new Blob([contentWithBom], {
         type: "text/csv;charset=utf-8;",
       });
       const url = URL.createObjectURL(blob);
@@ -310,7 +311,7 @@ export default function AccountScreen() {
     if (!file.exists) {
       file.create();
     }
-    file.write(csvContent);
+    file.write(contentWithBom);
 
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(file.uri, {

@@ -3,6 +3,7 @@ import { sanitizeCsvField } from './csv';
 import {
   buildImportDryRunPlan,
   chunkArray,
+  decodeCsvBytes,
   detectHeaderRow,
   extractImportCandidates,
   formatSkippedReport,
@@ -242,5 +243,34 @@ describe('chunkArray & formatSkippedReport', () => {
       { showName: '+Tic Elder Sister', totalEpisodes: 12 },
       { showName: 'Unenriched Show', totalEpisodes: null },
     ]);
+  });
+});
+
+describe('decodeCsvBytes', () => {
+  it('decodes valid UTF-8 bytes including accented characters, Japanese, and curly quotes', () => {
+    const text = 'Yakuza Fiancé: Raise wa Tanin ga Ii\n葬送のフリーレン — Season’s End';
+    const bytes = new TextEncoder().encode(text);
+    expect(decodeCsvBytes(bytes)).toBe(text);
+  });
+
+  it('falls back to windows-1252 on non-UTF-8 bytes (0xE9 -> é, 0x92 -> ’) with zero replacement chars', () => {
+    // "Yakuza Fiancé: Raise wa Tanin ga Ii\nIt’s Fine" in Windows-1252
+    const raw = 'Yakuza Fianc\xe9: Raise wa Tanin ga Ii\nIt\x92s Fine';
+    const bytes = Uint8Array.from(raw, (ch) => ch.charCodeAt(0));
+    const decoded = decodeCsvBytes(bytes);
+    expect(decoded).toBe('Yakuza Fiancé: Raise wa Tanin ga Ii\nIt’s Fine');
+    expect(decoded.includes('\uFFFD')).toBe(false);
+  });
+
+  it('decodes UTF-16LE BOM bytes cleanly', () => {
+    const text = 'Yakuza Fiancé: Raise wa Tanin ga Ii';
+    const buf = new ArrayBuffer(2 + text.length * 2);
+    const view = new DataView(buf);
+    view.setUint8(0, 0xff);
+    view.setUint8(1, 0xfe);
+    for (let i = 0; i < text.length; i++) {
+      view.setUint16(2 + i * 2, text.charCodeAt(i), true);
+    }
+    expect(decodeCsvBytes(buf)).toBe(text);
   });
 });

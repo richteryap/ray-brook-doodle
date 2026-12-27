@@ -22,6 +22,7 @@ import {
   type SkippedImportRow,
   type ImportDryRunPlan,
   parseCsvRows,
+  decodeCsvBytes,
   detectHeaderRow,
   buildImportDryRunPlan,
   chunkArray,
@@ -223,7 +224,7 @@ export default function LibraryImportModal({
     }
 
     try {
-      const content = await file.text();
+      const content = decodeCsvBytes(await file.arrayBuffer());
       setCsvText(content);
       setCsvFileName(file.name);
       setHasHeader(detectHeaderForInput(content, "csv"));
