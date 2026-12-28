@@ -18,7 +18,7 @@ import NetInfo from "@react-native-community/netinfo";
 import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { useSync } from "../../lib/SyncContext";
 import {
-  searchAnimeTitles,
+  searchAnimeTitlesWithStatus,
   AniListSearchResult,
   checkEpisodeAired,
   normalizeTitle,
@@ -82,11 +82,13 @@ export default function CurrentlyWatchingScreen() {
   const [titleSearchQuery, setTitleSearchQuery] = useState("");
   const [isSearchingTitles, setIsSearchingTitles] = useState(false);
   const [searchResults, setSearchResults] = useState<AniListSearchResult[]>([]);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [selectedAnime, setSelectedAnime] = useState<AniListSearchResult | null>(null);
   const [addTitleDateInput, setAddTitleDateInput] = useState("");
   const [addTitleTimeInput, setAddTitleTimeInput] = useState("");
   const [isSubmittingNewTitle, setIsSubmittingNewTitle] = useState(false);
   const searchDebounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchRequestIdRef = useRef(0);
 
   // 5-Second Undo Toast State
   const [undoToast, setUndoToast] = useState<{
@@ -282,7 +284,9 @@ export default function CurrentlyWatchingScreen() {
     const dt = getDeviceCurrentDateTime();
     setTitleSearchQuery("");
     setSearchResults([]);
+    setSearchError(null);
     setSelectedAnime(null);
+    searchRequestIdRef.current += 1;
     setAddTitleDateInput(dt.date);
     setAddTitleTimeInput(dt.time);
     setAddTitleModalVisible(true);
@@ -290,25 +294,35 @@ export default function CurrentlyWatchingScreen() {
 
   const handleTitleSearchChange = (text: string) => {
     setTitleSearchQuery(text);
+    const requestId = ++searchRequestIdRef.current;
     if (searchDebounceTimerRef.current) {
       clearTimeout(searchDebounceTimerRef.current);
     }
 
     if (!text.trim()) {
       setSearchResults([]);
+      setSearchError(null);
       setIsSearchingTitles(false);
       return;
     }
 
+    setSearchError(null);
     setIsSearchingTitles(true);
     searchDebounceTimerRef.current = setTimeout(async () => {
       try {
-        const results = await searchAnimeTitles(text);
-        setSearchResults(results);
+        const res = await searchAnimeTitlesWithStatus(text);
+        if (requestId !== searchRequestIdRef.current) return;
+        setSearchResults(res.results);
+        setSearchError(res.error);
       } catch (err) {
+        if (requestId !== searchRequestIdRef.current) return;
         console.warn("AniList search error:", err);
+        setSearchResults([]);
+        setSearchError("Unable to reach AniList. Check your connection and try again.");
       } finally {
-        setIsSearchingTitles(false);
+        if (requestId === searchRequestIdRef.current) {
+          setIsSearchingTitles(false);
+        }
       }
     }, 350);
   };
@@ -1027,6 +1041,13 @@ export default function CurrentlyWatchingScreen() {
                     <LoadingSpinner size="md" color="#10B981" variant="dots" />
                     <Text className="text-xs text-slate-500 dark:text-slate-400 mt-2">
                       Searching AniList...
+                    </Text>
+                  </View>
+                ) : searchError ? (
+                  <View className="py-10 items-center justify-center px-4">
+                    <Feather name="alert-circle" size={24} color="#d97706" />
+                    <Text className="text-xs font-medium text-amber-600 dark:text-amber-400 mt-2 text-center">
+                      {searchError}
                     </Text>
                   </View>
                 ) : searchResults.length > 0 ? (

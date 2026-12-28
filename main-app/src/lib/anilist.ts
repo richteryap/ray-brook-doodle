@@ -467,15 +467,31 @@ export interface AniListSearchResult {
   isAddable: boolean;
 }
 
-export async function searchAnimeTitles(query: string): Promise<AniListSearchResult[]> {
+export interface AniListSearchResponse {
+  results: AniListSearchResult[];
+  error: string | null;
+}
+
+type FetchPageResult =
+  | { ok: true; media: any[] }
+  | { ok: false; error: string };
+
+export async function searchAnimeTitlesWithStatus(
+  query: string
+): Promise<AniListSearchResponse> {
   const trimmed = query.trim();
-  if (!trimmed) return [];
+  if (!trimmed) return { results: [], error: null };
 
   const netState = await NetInfo.fetch();
-  if (!netState.isConnected) return [];
+  if (!netState.isConnected) {
+    return {
+      results: [],
+      error: "You're offline. Connect to the internet to search AniList.",
+    };
+  }
 
   try {
-    const fetchPage = async (q: string) => {
+    const fetchPage = async (q: string): Promise<FetchPageResult> => {
       const response = await fetch("https://graphql.anilist.co", {
         method: "POST",
         headers: {
@@ -510,23 +526,61 @@ export async function searchAnimeTitles(query: string): Promise<AniListSearchRes
         }),
       });
 
-      if (!response.ok) return [];
-      const json = await response.json();
-      return (json?.data?.Page?.media as any[]) || [];
+      if (response.status === 429) {
+        return {
+          ok: false,
+          error: "AniList rate limit reached. Please wait a minute and try again.",
+        };
+      }
+      if (!response.ok) {
+        return {
+          ok: false,
+          error: `AniList returned HTTP ${response.status}. Please try again.`,
+        };
+      }
+
+      let json: any;
+      try {
+        json = await response.json();
+      } catch {
+        return {
+          ok: false,
+          error: "AniList search failed. Please try again.",
+        };
+      }
+
+      if (Array.isArray(json?.errors) && json.errors.length > 0) {
+        return {
+          ok: false,
+          error: "AniList search failed. Please try again.",
+        };
+      }
+
+      return {
+        ok: true,
+        media: (json?.data?.Page?.media as any[]) || [],
+      };
     };
 
     const asciiQuery = cleanSearchQuery(trimmed);
-    let mediaList = await fetchPage(asciiQuery);
+    const firstRes = await fetchPage(asciiQuery);
+    if (!firstRes.ok) {
+      return { results: [], error: firstRes.error };
+    }
 
+    let mediaList = firstRes.media;
     if (mediaList.length === 0 && /['\u2018\u2019`´]/.test(trimmed)) {
       const curlyQuery = cleanSearchQuery(trimmed).replace(/'/g, "’");
-      const fallbackList = await fetchPage(curlyQuery);
-      if (fallbackList.length > 0) {
-        mediaList = fallbackList;
+      const fallbackRes = await fetchPage(curlyQuery);
+      if (!fallbackRes.ok) {
+        return { results: [], error: fallbackRes.error };
+      }
+      if (fallbackRes.media.length > 0) {
+        mediaList = fallbackRes.media;
       }
     }
 
-    return mediaList.map((m: any) => {
+    const results = mediaList.map((m: any) => {
       const rawStatus = (m.status || "").toUpperCase();
       const isAddable =
         rawStatus === "RELEASING" ||
@@ -548,10 +602,20 @@ export async function searchAnimeTitles(query: string): Promise<AniListSearchRes
         isAddable,
       };
     });
+
+    return { results, error: null };
   } catch (err) {
     console.warn("AniList search error:", err);
-    return [];
+    return {
+      results: [],
+      error: "Unable to reach AniList. Check your connection and try again.",
+    };
   }
+}
+
+export async function searchAnimeTitles(query: string): Promise<AniListSearchResult[]> {
+  const res = await searchAnimeTitlesWithStatus(query);
+  return res.results;
 }
 
 export interface EpisodeAiringCheck {
@@ -688,16 +752,15 @@ export async function checkEpisodeAired(
 }
 
 /**
- * Loads format types for multiple titles (e.g. for Library cards).
- * Checks local cache first (AsyncStorage), then fetches missing items from AniList.
+ * Reads cached format types for multiple titles from local AsyncStorage only.
+ * Format metadata is persisted in Supabase and backfilled by the server enricher,
+ * so mobile never floods AniList with per-show format requests.
  */
 export async function getShowFormats(
   shows: { id: string; title: string }[]
 ): Promise<Record<string, string>> {
   const result: Record<string, string> = {};
-  const missing: { id: string; title: string }[] = [];
 
-  // 1. Check local caches first
   await Promise.all(
     shows.map(async (show) => {
       try {
@@ -718,92 +781,13 @@ export async function getShowFormats(
           if (entry.data?.format) {
             result[show.id] = entry.data.format;
             AsyncStorage.setItem(formatKey, entry.data.format).catch(() => {});
-            return;
           }
         }
-
-        missing.push(show);
       } catch {
-        missing.push(show);
+        // Ignore unreadable local cache entry
       }
     })
   );
-
-  if (missing.length === 0) return result;
-
-  // 2. Query missing in small batches from AniList
-  const BATCH_SIZE = 4;
-  for (let i = 0; i < missing.length; i += BATCH_SIZE) {
-    const batch = missing.slice(i, i + BATCH_SIZE);
-    await Promise.all(
-      batch.map(async (show) => {
-        try {
-          const fetchFormat = async (q: string) => {
-            const response = await fetch("https://graphql.anilist.co", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-              },
-              body: JSON.stringify({
-                query: `
-                  query ($search: String) {
-                    Page(page: 1, perPage: 6) {
-                      media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
-                        title {
-                          english
-                          romaji
-                        }
-                        format
-                      }
-                    }
-                  }
-                `,
-                variables: { search: q },
-              }),
-            });
-            if (!response.ok) return [];
-            const json = await response.json();
-            return (json?.data?.Page?.media as any[]) || [];
-          };
-
-          const asciiQuery = cleanSearchQuery(show.title);
-          let mediaList = await fetchFormat(asciiQuery);
-          if (mediaList.length === 0 && /['\u2018\u2019`´]/.test(show.title)) {
-            const curlyQuery = cleanSearchQuery(show.title).replace(/'/g, "’");
-            const fallbackList = await fetchFormat(curlyQuery);
-            if (fallbackList.length > 0) {
-              mediaList = fallbackList;
-            }
-          }
-
-          if (mediaList.length > 0) {
-            const targetNorm = normalizeTitle(show.title);
-            const exact = mediaList.find(
-              (m: any) =>
-                normalizeTitle(m.title?.english) === targetNorm ||
-                normalizeTitle(m.title?.romaji) === targetNorm
-            );
-            const media = exact || mediaList[0];
-            const rawFormat = media?.format;
-            if (rawFormat) {
-              const formatted = formatFormat(rawFormat);
-              if (formatted) {
-                result[show.id] = formatted;
-                AsyncStorage.setItem(`${FORMAT_CACHE_PREFIX}${show.id}`, formatted).catch(() => {});
-                const norm = normalizeTitle(show.title);
-                if (norm) {
-                  AsyncStorage.setItem(`${FORMAT_CACHE_PREFIX}${norm}`, formatted).catch(() => {});
-                }
-              }
-            }
-          }
-        } catch {
-          // Gracefully continue
-        }
-      })
-    );
-  }
 
   return result;
 }
