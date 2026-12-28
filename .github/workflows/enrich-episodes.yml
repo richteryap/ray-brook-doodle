@@ -2,7 +2,7 @@ name: Enrich Library Episodes
 
 on:
   schedule:
-    - cron: "37 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       batch_limit:
