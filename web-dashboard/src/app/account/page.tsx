@@ -51,6 +51,7 @@ interface LibraryShow {
   latest_episode: number;
   total_episodes: number | null;
   metadata_checked_at?: string | null;
+  media_format?: string | null;
   updated_at: string;
 }
 
@@ -188,16 +189,23 @@ export default function Account() {
     try {
       const collected: LibraryShow[] = [];
       let includeMetadata = true;
+      let includeFormat = true;
       let offset = 0;
 
       while (true) {
-        const selectColumns = includeMetadata
-          ? "id, show_name, latest_episode, total_episodes, metadata_checked_at, updated_at"
-          : "id, show_name, latest_episode, total_episodes, updated_at";
+        const columns = [
+          "id",
+          "show_name",
+          "latest_episode",
+          "total_episodes",
+          ...(includeMetadata ? ["metadata_checked_at"] : []),
+          ...(includeFormat ? ["media_format"] : []),
+          "updated_at",
+        ].join(", ");
 
         const { data, error: fetchError } = await supabase
           .from("active_shows")
-          .select(selectColumns)
+          .select(columns)
           .eq("user_id", userId)
           .eq("is_archived", true)
           .order("show_name", { ascending: true })
@@ -205,7 +213,16 @@ export default function Account() {
           .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
 
         if (fetchError) {
+          const msg = fetchError.message || "";
+          if (includeFormat && /media_format/i.test(msg)) {
+            includeFormat = false;
+            continue;
+          }
           if (includeMetadata && isMissingMetadataColumnError(fetchError)) {
+            if (includeFormat && fetchError.code === "42703") {
+              includeFormat = false;
+              continue;
+            }
             includeMetadata = false;
             continue;
           }
@@ -214,9 +231,11 @@ export default function Account() {
           return;
         }
 
-        const batch = ((data as unknown as LibraryShow[]) || []).map((row) =>
-          includeMetadata ? row : { ...row, metadata_checked_at: null }
-        );
+        const batch = ((data as unknown as LibraryShow[]) || []).map((row) => ({
+          ...row,
+          metadata_checked_at: includeMetadata ? row.metadata_checked_at : null,
+          media_format: includeFormat ? row.media_format : null,
+        }));
         collected.push(...batch);
         if (batch.length < LIBRARY_PAGE_SIZE) break;
         offset += LIBRARY_PAGE_SIZE;
@@ -339,7 +358,12 @@ export default function Account() {
   );
 
   const handleMatchedShow = useCallback(
-    (id: string, totalEpisodes: number, checkedAt: string) => {
+    (
+      id: string,
+      totalEpisodes: number,
+      checkedAt: string,
+      mediaFormat: string | null
+    ) => {
       setLibraryItems((prev) => {
         const next = prev.map((row) =>
           row.id === id
@@ -348,6 +372,7 @@ export default function Account() {
                 total_episodes: totalEpisodes,
                 latest_episode: totalEpisodes,
                 metadata_checked_at: checkedAt,
+                media_format: mediaFormat ?? row.media_format ?? null,
               }
             : row
         );
@@ -1404,38 +1429,49 @@ export default function Account() {
                                 return (
                                   <div
                                     key={item.id}
-                                    className="px-4 py-3 flex items-center justify-between gap-2.5 hover:bg-slate-50/70 transition-colors"
+                                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
                                   >
-                                    <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
-                                      <p className="text-sm font-bold text-slate-900 truncate">
-                                        {item.show_name}
-                                      </p>
+                                    <p className="text-sm font-bold text-slate-900 truncate min-w-0 flex-1">
+                                      {item.show_name}
+                                    </p>
+                                    <div className="shrink-0 flex items-center gap-2">
+                                      {item.media_format &&
+                                        item.media_format.trim().length > 0 && (
+                                          <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                                            {item.media_format}
+                                          </span>
+                                        )}
                                       {item.total_episodes !== null &&
                                         item.total_episodes > 0 && (
-                                          <span className="shrink-0 px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
-                                            {item.total_episodes} eps
+                                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                                            {item.total_episodes}{" "}
+                                            {item.total_episodes === 1
+                                              ? "ep"
+                                              : "eps"}
                                           </span>
                                         )}
                                       {isPending && (
-                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500">
+                                        <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">
                                           Pending
                                         </span>
                                       )}
                                       {isUnmatched && (
-                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-700">
-                                          Unmatched
-                                        </span>
+                                        <>
+                                          <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-700">
+                                            Unmatched
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setMatchingShow(item)
+                                            }
+                                            className="px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                          >
+                                            Match
+                                          </button>
+                                        </>
                                       )}
                                     </div>
-                                    {isUnmatched && (
-                                      <button
-                                        type="button"
-                                        onClick={() => setMatchingShow(item)}
-                                        className="shrink-0 px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
-                                      >
-                                        Match
-                                      </button>
-                                    )}
                                   </div>
                                 );
                               })}

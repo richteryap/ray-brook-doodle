@@ -7,6 +7,7 @@ import {
   cleanSearchQuery,
   findConfidentAniListMatch,
   formatCodeCell,
+  formatMediaFormat,
   normalizeLooseTitle,
   normalizeTitle,
   runEnrichment,
@@ -231,7 +232,10 @@ describe('runEnrichment integration (mocked fetch)', () => {
 
       if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
         assert.ok(!url.includes('user_id'));
-        assert.ok(url.includes('select=id,show_name,is_archived,total_episodes'));
+        if (url.includes('media_format=is.null')) {
+          return jsonResponse([]);
+        }
+        assert.ok(url.includes('select=id,show_name,is_archived,total_episodes,media_format'));
         assert.ok(url.includes('is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null'));
         return jsonResponse([
           { id: 'id-1', show_name: 'Frieren', is_archived: true, total_episodes: null },
@@ -302,6 +306,7 @@ describe('runEnrichment integration (mocked fetch)', () => {
       total_episodes: 28,
       latest_episode: 28,
       metadata_checked_at: '2026-12-27T19:00:00.000Z',
+      media_format: '',
     });
     assert.equal('show_name' in matchBody, false);
 
@@ -360,6 +365,7 @@ describe('runEnrichment integration (mocked fetch)', () => {
     const patches = [];
     const mockFetch = async (url, options = {}) => {
       if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
         return jsonResponse([
           { id: 'id-1', show_name: 'Frieren', is_archived: true, total_episodes: null },
         ]);
@@ -387,11 +393,133 @@ describe('runEnrichment integration (mocked fetch)', () => {
     assert.equal(patches.length, 0);
   });
 
+  it('formats AniList media formats consistently with mobile app', () => {
+    assert.equal(formatMediaFormat('TV'), 'TV');
+    assert.equal(formatMediaFormat('TV_SHORT'), 'TV Short');
+    assert.equal(formatMediaFormat('MOVIE'), 'Movie');
+    assert.equal(formatMediaFormat('ONA'), 'Ona');
+    assert.equal(formatMediaFormat('OVA'), 'Ova');
+    assert.equal(formatMediaFormat('SPECIAL'), 'Special');
+    assert.equal(formatMediaFormat('MUSIC'), 'Music');
+    assert.equal(formatMediaFormat(null), null);
+  });
+
+  it('backfills media_format on already-enriched rows without touching episode counts or opening issues', async () => {
+    const patches = [];
+    const issuePosts = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) {
+        return jsonResponse([]);
+      }
+      if (url.includes('total_episodes=not.is.null&media_format=is.null')) {
+        return jsonResponse([
+          { id: 'fmt-1', show_name: 'Frieren', is_archived: true, total_episodes: 28, media_format: null },
+          { id: 'fmt-2', show_name: 'Arcane', is_archived: true, total_episodes: 9, media_format: null },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 154587,
+                  title: { english: 'Frieren', romaji: 'Sousou no Frieren', native: null },
+                  synonyms: [],
+                  episodes: 28,
+                  format: 'TV',
+                },
+              ],
+            },
+            s1: { media: [] },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push({ url, body: JSON.parse(options.body) });
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/issues')) {
+        issuePosts.push(url);
+        return jsonResponse([]);
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+    });
+
+    assert.equal(stats.matchedCount, 1);
+    assert.equal(stats.unmatchedCount, 0);
+    assert.equal(issuePosts.length, 0);
+    assert.deepEqual(patches[0].body, { media_format: 'TV' });
+    assert.deepEqual(patches[1].body, { media_format: '' });
+  });
+
+  it('falls back cleanly when media_format column is missing (42703)', async () => {
+    let getCalls = 0;
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        getCalls++;
+        if (getCalls === 1 && url.includes('media_format')) {
+          return new Response('{"code":"42703","message":"column active_shows.media_format does not exist"}', { status: 400 });
+        }
+        return jsonResponse([
+          { id: 'id-1', show_name: 'Frieren', is_archived: true, total_episodes: null },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 154587,
+                  title: { english: 'Frieren', romaji: 'Sousou no Frieren', native: null },
+                  synonyms: [],
+                  episodes: 28,
+                  format: 'TV',
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: { SUPABASE_URL: 'https://example.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test' },
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-28T03:00:00.000Z',
+    });
+
+    assert.equal(getCalls, 2);
+    assert.equal(stats.matchedCount, 1);
+    assert.deepEqual(patches[0], {
+      total_episodes: 28,
+      latest_episode: 28,
+      metadata_checked_at: '2026-12-28T03:00:00.000Z',
+    });
+  });
+
   it('retries with curly apostrophe and defers without stamping if retry hits 429', async () => {
     let anilistCalls = 0;
     const patches = [];
     const mockFetch = async (url, options = {}) => {
       if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
         return jsonResponse([
           { id: 'id-1', show_name: "Kino's Journey", is_archived: true, total_episodes: null },
         ]);
@@ -442,6 +570,7 @@ describe('runEnrichment integration (mocked fetch)', () => {
     const statsFail = await runEnrichment({
       fetchImpl: async (url, options = {}) => {
         if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+          if (url.includes('media_format=is.null')) return jsonResponse([]);
           return jsonResponse([
             { id: 'id-1', show_name: "Kino's Journey", is_archived: true, total_episodes: null },
           ]);

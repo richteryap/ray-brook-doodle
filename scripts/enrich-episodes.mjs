@@ -77,6 +77,30 @@ export function cleanSearchQuery(title) {
     .trim();
 }
 
+export function formatMediaFormat(rawFormat) {
+  if (!rawFormat) return null;
+  switch (String(rawFormat).toUpperCase()) {
+    case 'TV':
+      return 'TV';
+    case 'TV_SHORT':
+      return 'TV Short';
+    case 'MOVIE':
+      return 'Movie';
+    case 'ONA':
+      return 'Ona';
+    case 'OVA':
+      return 'Ova';
+    case 'SPECIAL':
+      return 'Special';
+    case 'MUSIC':
+      return 'Music';
+    default: {
+      const s = String(rawFormat);
+      return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+    }
+  }
+}
+
 function hasValidEpisodes(media) {
   return (
     typeof media?.episodes === 'number' &&
@@ -92,19 +116,22 @@ export function normalizeLooseTitle(title) {
 }
 
 /**
- * Strict 4-pass canonical match (all passes require integer episodes > 0; never falls back to mediaList[0]):
+ * Strict 4-pass canonical match (never falls back to mediaList[0]):
  * Pass 1: exact normalized match against official title.{english,romaji,native}.
  * Pass 2: exact normalized match against synonyms.
  * Pass 3: punctuation-insensitive match against official titles (only if unique match).
  * Pass 4: punctuation-insensitive match against synonyms (only if unique match).
  */
-export function findConfidentAniListMatch(mediaList, showName) {
+export function findConfidentAniListMatch(mediaList, showName, options = {}) {
+  const requireEpisodes = options.requireEpisodes !== false;
   const targetNorm = normalizeTitle(showName);
   if (!targetNorm || !Array.isArray(mediaList) || mediaList.length === 0) {
     return null;
   }
 
-  const validMedia = mediaList.filter((m) => hasValidEpisodes(m));
+  const validMedia = requireEpisodes
+    ? mediaList.filter((m) => hasValidEpisodes(m))
+    : mediaList.filter((m) => Boolean(m));
   if (validMedia.length === 0) return null;
 
   const getOfficialTitles = (m) =>
@@ -203,7 +230,7 @@ function buildAniListBatchQuery(items) {
   const selections = items
     .map(
       (_, idx) =>
-        `s${idx}: Page(page: 1, perPage: 8) { media(search: $q${idx}, type: ANIME, sort: SEARCH_MATCH) { id title { english romaji native } synonyms status episodes } }`,
+        `s${idx}: Page(page: 1, perPage: 8) { media(search: $q${idx}, type: ANIME, sort: SEARCH_MATCH) { id title { english romaji native } synonyms status episodes format } }`,
     )
     .join('\n');
   const variables = {};
@@ -384,18 +411,44 @@ export async function runEnrichment(deps = {}) {
   }
 
   const batchLimit = clampBatchLimit(env.BATCH_LIMIT);
-  const fetchUrl =
+  let hasMediaFormatColumn = true;
+  let fetchRes = await fetchImpl(
     `${baseUrl}/rest/v1/active_shows` +
-    `?select=id,show_name,is_archived,total_episodes` +
-    `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
-    `&order=updated_at.asc&limit=${batchLimit}`;
+      `?select=id,show_name,is_archived,total_episodes,media_format` +
+      `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
+      `&order=updated_at.asc&limit=${batchLimit}`,
+    {
+      method: 'GET',
+      headers: buildSupabaseHeaders(serviceRoleKey, {
+        Accept: 'application/json',
+      }),
+    },
+  );
 
-  const fetchRes = await fetchImpl(fetchUrl, {
-    method: 'GET',
-    headers: buildSupabaseHeaders(serviceRoleKey, {
-      Accept: 'application/json',
-    }),
-  });
+  if (!fetchRes.ok) {
+    const errText = await fetchRes.text().catch(() => '');
+    if (/media_format/i.test(errText)) {
+      hasMediaFormatColumn = false;
+      fetchRes = await fetchImpl(
+        `${baseUrl}/rest/v1/active_shows` +
+          `?select=id,show_name,is_archived,total_episodes` +
+          `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
+          `&order=updated_at.asc&limit=${batchLimit}`,
+        {
+          method: 'GET',
+          headers: buildSupabaseHeaders(serviceRoleKey, {
+            Accept: 'application/json',
+          }),
+        },
+      );
+    } else if (errText.includes('42703') || /metadata_checked_at/i.test(errText)) {
+      throw new Error(
+        'Column active_shows.metadata_checked_at is missing. Run: ALTER TABLE active_shows ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;',
+      );
+    } else {
+      throw new Error(`Supabase GET failed (HTTP ${fetchRes.status}): ${errText}`);
+    }
+  }
 
   if (!fetchRes.ok) {
     const errText = await fetchRes.text().catch(() => '');
@@ -407,8 +460,32 @@ export async function runEnrichment(deps = {}) {
     throw new Error(`Supabase GET failed (HTTP ${fetchRes.status}): ${errText}`);
   }
 
-  const rows = await fetchRes.json();
-  if (!Array.isArray(rows) || rows.length === 0) {
+  const primaryRows = await fetchRes.json();
+  const rows = Array.isArray(primaryRows) ? [...primaryRows] : [];
+
+  if (hasMediaFormatColumn && rows.length < batchLimit) {
+    const remaining = batchLimit - rows.length;
+    const formatRes = await fetchImpl(
+      `${baseUrl}/rest/v1/active_shows` +
+        `?select=id,show_name,is_archived,total_episodes,media_format` +
+        `&is_archived=eq.true&total_episodes=not.is.null&media_format=is.null` +
+        `&order=updated_at.asc&limit=${remaining}`,
+      {
+        method: 'GET',
+        headers: buildSupabaseHeaders(serviceRoleKey, {
+          Accept: 'application/json',
+        }),
+      },
+    );
+    if (formatRes.ok) {
+      const formatRows = await formatRes.json();
+      if (Array.isArray(formatRows)) {
+        rows.push(...formatRows);
+      }
+    }
+  }
+
+  if (rows.length === 0) {
     const emptyStats = {
       fetchedCount: 0,
       matchedCount: 0,
@@ -518,24 +595,40 @@ export async function runEnrichment(deps = {}) {
         continue;
       }
 
-      const match = findConfidentAniListMatch(resolvedLists[i], group.sampleShowName);
-      if (match) {
-        for (const row of group.rows) {
+      const epMatch = findConfidentAniListMatch(resolvedLists[i], group.sampleShowName);
+      const formatMatch =
+        epMatch ||
+        findConfidentAniListMatch(resolvedLists[i], group.sampleShowName, {
+          requireEpisodes: false,
+        });
+      const resolvedFormat = formatMatch ? formatMediaFormat(formatMatch.format) : null;
+
+      for (const row of group.rows) {
+        const isFormatOnlyBackfill = row.total_episodes !== null && row.total_episodes !== undefined;
+        if (isFormatOnlyBackfill) {
           await patchShowRow(
             baseUrl,
             serviceRoleKey,
             row.id,
-            {
-              total_episodes: match.episodes,
-              latest_episode: match.episodes,
-              metadata_checked_at: checkedAtIso,
-            },
+            { media_format: resolvedFormat ?? '' },
             fetchImpl,
           );
-          matchedCount++;
+          if (resolvedFormat) matchedCount++;
+          continue;
         }
-      } else {
-        for (const row of group.rows) {
+
+        if (epMatch) {
+          const patchBody = {
+            total_episodes: epMatch.episodes,
+            latest_episode: epMatch.episodes,
+            metadata_checked_at: checkedAtIso,
+          };
+          if (hasMediaFormatColumn) {
+            patchBody.media_format = formatMediaFormat(epMatch.format) ?? '';
+          }
+          await patchShowRow(baseUrl, serviceRoleKey, row.id, patchBody, fetchImpl);
+          matchedCount++;
+        } else {
           await patchShowRow(
             baseUrl,
             serviceRoleKey,

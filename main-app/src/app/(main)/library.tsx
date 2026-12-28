@@ -94,15 +94,20 @@ export default function LibraryScreen() {
         id: row.id,
         title: row.show_name,
         totalEpisodes: row.total_episodes || 0,
+        type:
+          typeof row.media_format === "string" && row.media_format.trim()
+            ? row.media_format.trim()
+            : undefined,
       }));
       setItems(formatted);
 
-      if (formatted.length > 0) {
-        getShowFormats(formatted).then((formatMap) => {
+      const missingFormat = formatted.filter((item) => !item.type);
+      if (missingFormat.length > 0) {
+        getShowFormats(missingFormat).then((formatMap) => {
           setItems((prev) =>
             prev.map((item) => ({
               ...item,
-              type: formatMap[item.id] || item.type,
+              type: item.type || formatMap[item.id] || undefined,
             }))
           );
         });

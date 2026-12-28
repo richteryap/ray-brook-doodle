@@ -430,6 +430,32 @@ async function fetchAnimeSearchPage(
   }
 }
 
+export function formatMediaFormat(
+  rawFormat: string | null | undefined,
+): string | null {
+  if (!rawFormat) return null;
+  switch (rawFormat.toUpperCase()) {
+    case "TV":
+      return "TV";
+    case "TV_SHORT":
+      return "TV Short";
+    case "MOVIE":
+      return "Movie";
+    case "ONA":
+      return "Ona";
+    case "OVA":
+      return "Ova";
+    case "SPECIAL":
+      return "Special";
+    case "MUSIC":
+      return "Music";
+    default:
+      return (
+        rawFormat.charAt(0).toUpperCase() + rawFormat.slice(1).toLowerCase()
+      );
+  }
+}
+
 function mapAniListSearchMatches(
   media: AniListSearchMediaRaw[],
 ): AniListSearchMatch[] {
@@ -456,7 +482,7 @@ function mapAniListSearchMatches(
         episodes,
         status: m.status || "UNKNOWN",
         seasonYear: typeof m.seasonYear === "number" ? m.seasonYear : null,
-        format: m.format || null,
+        format: formatMediaFormat(m.format),
       };
     });
 }

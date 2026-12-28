@@ -12,32 +12,23 @@ export interface LibraryMatchModalProps {
   item: { id: string; show_name: string } | null;
   userId: string;
   onClose: () => void;
-  onMatched: (id: string, totalEpisodes: number, checkedAt: string) => void;
+  onMatched: (
+    id: string,
+    totalEpisodes: number,
+    checkedAt: string,
+    mediaFormat: string | null,
+  ) => void;
 }
 
 const DEBOUNCE_MS = 350;
 
-function formatFormat(format: string | null): string | null {
-  if (!format) return null;
-  const map: Record<string, string> = {
-    TV: "TV",
-    TV_SHORT: "TV Short",
-    MOVIE: "Movie",
-    SPECIAL: "Special",
-    OVA: "OVA",
-    ONA: "ONA",
-    MUSIC: "Music",
-  };
-  return map[format] || format;
-}
-
-function isMissingMetadataColumnError(
+function isMissingOptionalColumnError(
   err: { code?: string | null; message?: string | null } | null | undefined,
 ): boolean {
   if (!err) return false;
   return (
     err.code === "42703" ||
-    /metadata_checked_at/i.test(err.message || "")
+    /metadata_checked_at|media_format/i.test(err.message || "")
   );
 }
 
@@ -130,12 +121,26 @@ export default function LibraryMatchModal({
           total_episodes: match.episodes,
           latest_episode: match.episodes,
           metadata_checked_at: nowIso,
+          media_format: match.format ?? "",
         })
         .eq("user_id", userId)
         .eq("id", item.id)
         .eq("is_archived", true);
 
-      if (result.error && isMissingMetadataColumnError(result.error)) {
+      if (result.error && isMissingOptionalColumnError(result.error)) {
+        result = await supabase
+          .from("active_shows")
+          .update({
+            total_episodes: match.episodes,
+            latest_episode: match.episodes,
+            metadata_checked_at: nowIso,
+          })
+          .eq("user_id", userId)
+          .eq("id", item.id)
+          .eq("is_archived", true);
+      }
+
+      if (result.error && isMissingOptionalColumnError(result.error)) {
         result = await supabase
           .from("active_shows")
           .update({
@@ -153,7 +158,7 @@ export default function LibraryMatchModal({
         );
       }
 
-      onMatched(item.id, match.episodes, nowIso);
+      onMatched(item.id, match.episodes, nowIso, match.format ?? null);
       onClose();
     } catch (err: unknown) {
       const message =
@@ -274,8 +279,7 @@ export default function LibraryMatchModal({
               const hasEpisodes =
                 typeof match.episodes === "number" && match.episodes > 0;
               const isSaving = savingId === match.id;
-              const formatLabel = formatFormat(match.format);
-              const metaParts = [formatLabel, match.seasonYear]
+              const metaParts = [match.format, match.seasonYear]
                 .filter(Boolean)
                 .join(" · ");
               const showRomaji =
@@ -314,8 +318,8 @@ export default function LibraryMatchModal({
                     {isSaving ? (
                       <Loader2 className="w-4 h-4 animate-spin text-slate-900" />
                     ) : hasEpisodes ? (
-                      <span className="px-2.5 py-1 rounded-full bg-teal-50 border border-teal-100 text-[11px] font-bold text-teal-700">
-                        {match.episodes} eps
+                      <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                        {match.episodes} {match.episodes === 1 ? "ep" : "eps"}
                       </span>
                     ) : (
                       <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500">
