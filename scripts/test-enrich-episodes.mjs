@@ -32,13 +32,13 @@ describe('normalizeTitle & cleanSearchQuery', () => {
     assert.equal(cleanSearchQuery('Show Season IV'), 'Show Season 4');
   });
 
-  it('clamps batch limit safely to 1..60 with default 30', () => {
-    assert.equal(clampBatchLimit(undefined), 30);
-    assert.equal(clampBatchLimit(''), 30);
-    assert.equal(clampBatchLimit('abc'), 30);
+  it('clamps batch limit safely to 1..180 with default 120', () => {
+    assert.equal(clampBatchLimit(undefined), 120);
+    assert.equal(clampBatchLimit(''), 120);
+    assert.equal(clampBatchLimit('abc'), 120);
     assert.equal(clampBatchLimit('0'), 1);
     assert.equal(clampBatchLimit('-5'), 1);
-    assert.equal(clampBatchLimit('999'), 60);
+    assert.equal(clampBatchLimit('999'), 180);
     assert.equal(clampBatchLimit('24'), 24);
   });
 

@@ -3,10 +3,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const BATCH_SIZE = 6;
-export const BATCH_DELAY_MS = 2000;
-export const DEFAULT_BATCH_LIMIT = 30;
+export const BATCH_DELAY_MS = 2500;
+export const DEFAULT_BATCH_LIMIT = 120;
 export const MIN_BATCH_LIMIT = 1;
-export const MAX_BATCH_LIMIT = 60;
+export const MAX_BATCH_LIMIT = 180;
 export const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
 export const UNMATCHED_ISSUE_TITLE = 'Unmatched Library Titles — Needs Review';
 

@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       batch_limit:
-        description: "Max pending archived titles to process (1-60)"
+        description: "Max pending archived titles to process (1-180)"
         required: false
-        default: "30"
+        default: "120"
         type: string
 
 permissions:
@@ -42,6 +42,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_ISSUE_MENTION: ${{ vars.GITHUB_ISSUE_MENTION }}
-          BATCH_LIMIT: ${{ inputs.batch_limit || '30' }}
+          BATCH_LIMIT: ${{ inputs.batch_limit || '120' }}
           GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/enrich-episodes.mjs
