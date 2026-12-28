@@ -115,53 +115,113 @@ export function normalizeLooseTitle(title) {
   return norm.replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function resolveExactTie(candidates, options = {}) {
+  let pool = candidates;
+
+  if (Number.isInteger(options.expectedEpisodes) && options.expectedEpisodes > 0) {
+    const byExactEp = pool.filter((m) => m.episodes === options.expectedEpisodes);
+    if (byExactEp.length === 1) {
+      return { media: byExactEp[0], needsReview: false };
+    }
+    if (byExactEp.length > 1) {
+      pool = byExactEp;
+    }
+  } else if (Number.isInteger(options.minEpisodes) && options.minEpisodes > 1) {
+    const byMinEp = pool.filter(
+      (m) => hasValidEpisodes(m) && m.episodes >= options.minEpisodes,
+    );
+    if (byMinEp.length === 1) {
+      return { media: byMinEp[0], needsReview: false };
+    }
+    if (byMinEp.length > 1) {
+      pool = byMinEp;
+    }
+  }
+
+  const tvCandidates = pool.filter(
+    (m) => String(m?.format || '').toUpperCase() === 'TV',
+  );
+  if (tvCandidates.length === 0) {
+    return { media: null, needsReview: false };
+  }
+
+  const sortedTv = [...tvCandidates].sort(
+    (a, b) => (Number(b?.popularity) || 0) - (Number(a?.popularity) || 0),
+  );
+  return { media: sortedTv[0], needsReview: true };
+}
+
 /**
  * Strict 4-pass canonical match (never falls back to mediaList[0]):
  * Pass 1: exact normalized match against official title.{english,romaji,native}.
  * Pass 2: exact normalized match against synonyms.
+ *   - On exact-title ties (Passes 1 & 2): narrow by expectedEpisodes/minEpisodes;
+ *     if still tied, default to highest-popularity TV with needsReview: true;
+ *     non-TV ties return { media: null, needsReview: false }.
  * Pass 3: punctuation-insensitive match against official titles (only if unique match).
  * Pass 4: punctuation-insensitive match against synonyms (only if unique match).
  */
-export function findConfidentAniListMatch(mediaList, showName, options = {}) {
+export function resolveAniListMatch(mediaList, showName, options = {}) {
   const requireEpisodes = options.requireEpisodes !== false;
   const targetNorm = normalizeTitle(showName);
   if (!targetNorm || !Array.isArray(mediaList) || mediaList.length === 0) {
-    return null;
+    return { media: null, needsReview: false };
   }
 
   const validMedia = requireEpisodes
     ? mediaList.filter((m) => hasValidEpisodes(m))
     : mediaList.filter((m) => Boolean(m));
-  if (validMedia.length === 0) return null;
+  if (validMedia.length === 0) return { media: null, needsReview: false };
 
   const getOfficialTitles = (m) =>
     [m?.title?.english, m?.title?.romaji, m?.title?.native].filter(Boolean);
   const getSynonyms = (m) =>
     Array.isArray(m?.synonyms) ? m.synonyms.filter(Boolean) : [];
 
-  const officialMatch = validMedia.find((m) =>
+  const officialMatches = validMedia.filter((m) =>
     getOfficialTitles(m).some((t) => normalizeTitle(t) === targetNorm),
   );
-  if (officialMatch) return officialMatch;
+  if (officialMatches.length === 1) {
+    return { media: officialMatches[0], needsReview: false };
+  }
+  if (officialMatches.length > 1) {
+    return resolveExactTie(officialMatches, options);
+  }
 
-  const synonymMatch = validMedia.find((m) =>
+  const synonymMatches = validMedia.filter((m) =>
     getSynonyms(m).some((s) => normalizeTitle(s) === targetNorm),
   );
-  if (synonymMatch) return synonymMatch;
+  if (synonymMatches.length === 1) {
+    return { media: synonymMatches[0], needsReview: false };
+  }
+  if (synonymMatches.length > 1) {
+    return resolveExactTie(synonymMatches, options);
+  }
 
   const targetLoose = normalizeLooseTitle(showName);
-  if (!targetLoose) return null;
+  if (!targetLoose) return { media: null, needsReview: false };
 
   const looseOfficialMatches = validMedia.filter((m) =>
     getOfficialTitles(m).some((t) => normalizeLooseTitle(t) === targetLoose),
   );
-  if (looseOfficialMatches.length === 1) return looseOfficialMatches[0];
-  if (looseOfficialMatches.length > 1) return null;
+  if (looseOfficialMatches.length === 1) {
+    return { media: looseOfficialMatches[0], needsReview: false };
+  }
+  if (looseOfficialMatches.length > 1) {
+    return { media: null, needsReview: false };
+  }
 
   const looseSynonymMatches = validMedia.filter((m) =>
     getSynonyms(m).some((s) => normalizeLooseTitle(s) === targetLoose),
   );
-  return looseSynonymMatches.length === 1 ? looseSynonymMatches[0] : null;
+  return looseSynonymMatches.length === 1
+    ? { media: looseSynonymMatches[0], needsReview: false }
+    : { media: null, needsReview: false };
+}
+
+export function findConfidentAniListMatch(mediaList, showName, options = {}) {
+  const res = resolveAniListMatch(mediaList, showName, options);
+  return res.needsReview ? null : res.media;
 }
 
 /**
@@ -230,7 +290,7 @@ function buildAniListBatchQuery(items) {
   const selections = items
     .map(
       (_, idx) =>
-        `s${idx}: Page(page: 1, perPage: 8) { media(search: $q${idx}, type: ANIME, sort: SEARCH_MATCH) { id title { english romaji native } synonyms status episodes format } }`,
+        `s${idx}: Page(page: 1, perPage: 8) { media(search: $q${idx}, type: ANIME, sort: SEARCH_MATCH) { id title { english romaji native } synonyms status episodes format popularity } }`,
     )
     .join('\n');
   const variables = {};
@@ -390,6 +450,7 @@ function writeStepSummary(summaryPath, stats) {
     '',
     `- **Pending fetched:** ${stats.fetchedCount}`,
     `- **Matched:** ${stats.matchedCount}`,
+    `- **Needs review (TV default):** ${stats.needsReviewCount}`,
     `- **Unmatched:** ${stats.unmatchedCount}`,
     `- **Deferred on rate-limit/error:** ${stats.deferredCount}`,
     '',
@@ -412,46 +473,54 @@ export async function runEnrichment(deps = {}) {
 
   const batchLimit = clampBatchLimit(env.BATCH_LIMIT);
   let hasMediaFormatColumn = true;
-  let fetchRes = await fetchImpl(
-    `${baseUrl}/rest/v1/active_shows` +
-      `?select=id,show_name,is_archived,total_episodes,media_format` +
-      `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
-      `&order=updated_at.asc&limit=${batchLimit}`,
-    {
-      method: 'GET',
-      headers: buildSupabaseHeaders(serviceRoleKey, {
-        Accept: 'application/json',
-      }),
-    },
-  );
+  let hasNeedsReviewColumn = true;
+  let fetchRes;
 
-  if (!fetchRes.ok) {
+  while (true) {
+    const selectCols = [
+      'id',
+      'show_name',
+      'is_archived',
+      'total_episodes',
+      'latest_episode',
+      ...(hasMediaFormatColumn ? ['media_format'] : []),
+      ...(hasNeedsReviewColumn ? ['metadata_needs_review'] : []),
+    ].join(',');
+
+    fetchRes = await fetchImpl(
+      `${baseUrl}/rest/v1/active_shows` +
+        `?select=${selectCols}` +
+        `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
+        `&order=updated_at.asc&limit=${batchLimit}`,
+      {
+        method: 'GET',
+        headers: buildSupabaseHeaders(serviceRoleKey, {
+          Accept: 'application/json',
+        }),
+      },
+    );
+
+    if (fetchRes.ok) break;
+
     const errText = await fetchRes.text().catch(() => '');
-    if (/media_format/i.test(errText)) {
-      hasMediaFormatColumn = false;
-      fetchRes = await fetchImpl(
-        `${baseUrl}/rest/v1/active_shows` +
-          `?select=id,show_name,is_archived,total_episodes` +
-          `&is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null` +
-          `&order=updated_at.asc&limit=${batchLimit}`,
-        {
-          method: 'GET',
-          headers: buildSupabaseHeaders(serviceRoleKey, {
-            Accept: 'application/json',
-          }),
-        },
-      );
-    } else if (errText.includes('42703') || /metadata_checked_at/i.test(errText)) {
-      throw new Error(
-        'Column active_shows.metadata_checked_at is missing. Run: ALTER TABLE active_shows ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;',
-      );
-    } else {
-      throw new Error(`Supabase GET failed (HTTP ${fetchRes.status}): ${errText}`);
+    if (hasNeedsReviewColumn && /metadata_needs_review/i.test(errText)) {
+      hasNeedsReviewColumn = false;
+      continue;
     }
-  }
-
-  if (!fetchRes.ok) {
-    const errText = await fetchRes.text().catch(() => '');
+    if (hasMediaFormatColumn && /media_format/i.test(errText)) {
+      hasMediaFormatColumn = false;
+      continue;
+    }
+    if (errText.includes('42703')) {
+      if (hasNeedsReviewColumn) {
+        hasNeedsReviewColumn = false;
+        continue;
+      }
+      if (hasMediaFormatColumn) {
+        hasMediaFormatColumn = false;
+        continue;
+      }
+    }
     if (errText.includes('42703') || /metadata_checked_at/i.test(errText)) {
       throw new Error(
         'Column active_shows.metadata_checked_at is missing. Run: ALTER TABLE active_shows ADD COLUMN IF NOT EXISTS metadata_checked_at timestamptz;',
@@ -465,9 +534,18 @@ export async function runEnrichment(deps = {}) {
 
   if (hasMediaFormatColumn && rows.length < batchLimit) {
     const remaining = batchLimit - rows.length;
+    const formatSelectCols = [
+      'id',
+      'show_name',
+      'is_archived',
+      'total_episodes',
+      'latest_episode',
+      'media_format',
+      ...(hasNeedsReviewColumn ? ['metadata_needs_review'] : []),
+    ].join(',');
     const formatRes = await fetchImpl(
       `${baseUrl}/rest/v1/active_shows` +
-        `?select=id,show_name,is_archived,total_episodes,media_format` +
+        `?select=${formatSelectCols}` +
         `&is_archived=eq.true&total_episodes=not.is.null&media_format=is.null` +
         `&order=updated_at.asc&limit=${remaining}`,
       {
@@ -489,6 +567,7 @@ export async function runEnrichment(deps = {}) {
     const emptyStats = {
       fetchedCount: 0,
       matchedCount: 0,
+      needsReviewCount: 0,
       unmatchedCount: 0,
       deferredCount: 0,
       unmatched: [],
@@ -499,6 +578,7 @@ export async function runEnrichment(deps = {}) {
   }
 
   let matchedCount = 0;
+  let needsReviewCount = 0;
   let deferredCount = 0;
   const unmatched = [];
   const groupsByNorm = new Map();
@@ -595,39 +675,55 @@ export async function runEnrichment(deps = {}) {
         continue;
       }
 
-      const epMatch = findConfidentAniListMatch(resolvedLists[i], group.sampleShowName);
-      const formatMatch =
-        epMatch ||
-        findConfidentAniListMatch(resolvedLists[i], group.sampleShowName, {
-          requireEpisodes: false,
-        });
-      const resolvedFormat = formatMatch ? formatMediaFormat(formatMatch.format) : null;
-
       for (const row of group.rows) {
         const isFormatOnlyBackfill = row.total_episodes !== null && row.total_episodes !== undefined;
         if (isFormatOnlyBackfill) {
+          let formatRes = resolveAniListMatch(resolvedLists[i], group.sampleShowName, {
+            expectedEpisodes: row.total_episodes,
+          });
+          if (!formatRes.media) {
+            formatRes = resolveAniListMatch(resolvedLists[i], group.sampleShowName, {
+              requireEpisodes: false,
+              expectedEpisodes: row.total_episodes,
+            });
+          }
+          const resolvedFormat = formatRes.media
+            ? formatMediaFormat(formatRes.media.format)
+            : null;
+          const formatPatch = { media_format: resolvedFormat ?? '' };
+          if (hasNeedsReviewColumn && formatRes.needsReview && resolvedFormat) {
+            formatPatch.metadata_needs_review = true;
+            needsReviewCount++;
+          }
           await patchShowRow(
             baseUrl,
             serviceRoleKey,
             row.id,
-            { media_format: resolvedFormat ?? '' },
+            formatPatch,
             fetchImpl,
           );
           if (resolvedFormat) matchedCount++;
           continue;
         }
 
-        if (epMatch) {
+        const epRes = resolveAniListMatch(resolvedLists[i], group.sampleShowName, {
+          minEpisodes: row.latest_episode > 1 ? row.latest_episode : undefined,
+        });
+        if (epRes.media) {
           const patchBody = {
-            total_episodes: epMatch.episodes,
-            latest_episode: epMatch.episodes,
+            total_episodes: epRes.media.episodes,
+            latest_episode: epRes.media.episodes,
             metadata_checked_at: checkedAtIso,
           };
           if (hasMediaFormatColumn) {
-            patchBody.media_format = formatMediaFormat(epMatch.format) ?? '';
+            patchBody.media_format = formatMediaFormat(epRes.media.format) ?? '';
+          }
+          if (hasNeedsReviewColumn) {
+            patchBody.metadata_needs_review = Boolean(epRes.needsReview);
           }
           await patchShowRow(baseUrl, serviceRoleKey, row.id, patchBody, fetchImpl);
           matchedCount++;
+          if (epRes.needsReview) needsReviewCount++;
         } else {
           await patchShowRow(
             baseUrl,
@@ -650,13 +746,14 @@ export async function runEnrichment(deps = {}) {
   const stats = {
     fetchedCount: rows.length,
     matchedCount,
+    needsReviewCount,
     unmatchedCount: unmatched.length,
     deferredCount,
     unmatched,
   };
   writeStepSummary(env.GITHUB_STEP_SUMMARY, stats);
   logger.log(
-    `[enrich-episodes] Done: fetched=${stats.fetchedCount} matched=${stats.matchedCount} unmatched=${stats.unmatchedCount} deferred=${stats.deferredCount}`,
+    `[enrich-episodes] Done: fetched=${stats.fetchedCount} matched=${stats.matchedCount} needsReview=${stats.needsReviewCount} unmatched=${stats.unmatchedCount} deferred=${stats.deferredCount}`,
   );
   return stats;
 }

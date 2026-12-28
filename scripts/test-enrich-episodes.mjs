@@ -10,6 +10,7 @@ import {
   formatMediaFormat,
   normalizeLooseTitle,
   normalizeTitle,
+  resolveAniListMatch,
   runEnrichment,
   UNMATCHED_ISSUE_TITLE,
 } from './enrich-episodes.mjs';
@@ -189,6 +190,117 @@ describe('findConfidentAniListMatch', () => {
     ];
     assert.equal(findConfidentAniListMatch(unrelated, 'Arcane'), null);
   });
+
+  it('defaults exact-title TV+Movie ties to TV with needsReview: true', () => {
+    const goldenTime = [
+      {
+        id: 19951,
+        title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+        synonyms: [],
+        episodes: 1,
+        format: 'MOVIE',
+        popularity: 5000,
+      },
+      {
+        id: 17895,
+        title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+        synonyms: [],
+        episodes: 24,
+        format: 'TV',
+        popularity: 180000,
+      },
+    ];
+
+    const resolved = resolveAniListMatch(goldenTime, 'Golden Time');
+    assert.equal(resolved.media?.id, 17895);
+    assert.equal(resolved.media?.format, 'TV');
+    assert.equal(resolved.needsReview, true);
+    assert.equal(findConfidentAniListMatch(goldenTime, 'Golden Time'), null);
+  });
+
+  it('picks highest-popularity TV when multiple TV entries share the exact title', () => {
+    const tvTie = [
+      {
+        id: 1,
+        title: { english: 'Example Show', romaji: 'Example Show', native: null },
+        synonyms: [],
+        episodes: 12,
+        format: 'TV',
+        popularity: 12000,
+      },
+      {
+        id: 2,
+        title: { english: 'Example Show', romaji: 'Example Show', native: null },
+        synonyms: [],
+        episodes: 24,
+        format: 'TV',
+        popularity: 95000,
+      },
+    ];
+
+    const resolved = resolveAniListMatch(tvTie, 'Example Show');
+    assert.equal(resolved.media?.id, 2);
+    assert.equal(resolved.needsReview, true);
+  });
+
+  it('returns null without guessing on non-TV exact ties', () => {
+    const nonTvTie = [
+      {
+        id: 10,
+        title: { english: 'Twin Title', romaji: 'Twin Title', native: null },
+        synonyms: [],
+        episodes: 1,
+        format: 'MOVIE',
+        popularity: 50000,
+      },
+      {
+        id: 11,
+        title: { english: 'Twin Title', romaji: 'Twin Title', native: null },
+        synonyms: [],
+        episodes: 2,
+        format: 'OVA',
+        popularity: 20000,
+      },
+    ];
+
+    assert.deepEqual(resolveAniListMatch(nonTvTie, 'Twin Title'), {
+      media: null,
+      needsReview: false,
+    });
+  });
+
+  it('resolves exact-title ties cleanly when expectedEpisodes or minEpisodes uniquely matches', () => {
+    const goldenTime = [
+      {
+        id: 19951,
+        title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+        synonyms: [],
+        episodes: 1,
+        format: 'MOVIE',
+        popularity: 5000,
+      },
+      {
+        id: 17895,
+        title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+        synonyms: [],
+        episodes: 24,
+        format: 'TV',
+        popularity: 180000,
+      },
+    ];
+
+    const byExact = resolveAniListMatch(goldenTime, 'Golden Time', {
+      expectedEpisodes: 24,
+    });
+    assert.equal(byExact.media?.id, 17895);
+    assert.equal(byExact.needsReview, false);
+
+    const byMin = resolveAniListMatch(goldenTime, 'Golden Time', {
+      minEpisodes: 5,
+    });
+    assert.equal(byMin.media?.id, 17895);
+    assert.equal(byMin.needsReview, false);
+  });
 });
 
 describe('formatCodeCell & buildUnmatchedIssueComment', () => {
@@ -235,7 +347,11 @@ describe('runEnrichment integration (mocked fetch)', () => {
         if (url.includes('media_format=is.null')) {
           return jsonResponse([]);
         }
-        assert.ok(url.includes('select=id,show_name,is_archived,total_episodes,media_format'));
+        assert.ok(
+          url.includes(
+            'select=id,show_name,is_archived,total_episodes,latest_episode,media_format,metadata_needs_review',
+          ),
+        );
         assert.ok(url.includes('is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null'));
         return jsonResponse([
           { id: 'id-1', show_name: 'Frieren', is_archived: true, total_episodes: null },
@@ -307,6 +423,7 @@ describe('runEnrichment integration (mocked fetch)', () => {
       latest_episode: 28,
       metadata_checked_at: '2026-12-27T19:00:00.000Z',
       media_format: '',
+      metadata_needs_review: false,
     });
     assert.equal('show_name' in matchBody, false);
 
@@ -511,6 +628,195 @@ describe('runEnrichment integration (mocked fetch)', () => {
       total_episodes: 28,
       latest_episode: 28,
       metadata_checked_at: '2026-12-28T03:00:00.000Z',
+      metadata_needs_review: false,
+    });
+  });
+
+  it('defaults Golden Time TV+Movie tie to TV with metadata_needs_review: true and opens no GitHub issue', async () => {
+    const patches = [];
+    const issueCalls = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
+        return jsonResponse([
+          { id: 'gt-1', show_name: 'Golden Time', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 19951,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 1,
+                  format: 'MOVIE',
+                  popularity: 5000,
+                },
+                {
+                  id: 17895,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 24,
+                  format: 'TV',
+                  popularity: 180000,
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/issues')) {
+        issueCalls.push(url);
+        return jsonResponse([]);
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-28T05:00:00.000Z',
+    });
+
+    assert.equal(stats.matchedCount, 1);
+    assert.equal(stats.needsReviewCount, 1);
+    assert.equal(stats.unmatchedCount, 0);
+    assert.equal(issueCalls.length, 0);
+    assert.deepEqual(patches[0], {
+      total_episodes: 24,
+      latest_episode: 24,
+      metadata_checked_at: '2026-12-28T05:00:00.000Z',
+      media_format: 'TV',
+      metadata_needs_review: true,
+    });
+  });
+
+  it('uses total_episodes during format-only backfill to pick TV over Movie without flagging review', async () => {
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) return jsonResponse([]);
+      if (url.includes('total_episodes=not.is.null&media_format=is.null')) {
+        return jsonResponse([
+          { id: 'gt-fmt', show_name: 'Golden Time', is_archived: true, total_episodes: 24, latest_episode: 24, media_format: null },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 19951,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 1,
+                  format: 'MOVIE',
+                  popularity: 5000,
+                },
+                {
+                  id: 17895,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 24,
+                  format: 'TV',
+                  popularity: 180000,
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+    });
+
+    assert.equal(stats.matchedCount, 1);
+    assert.equal(stats.needsReviewCount, 0);
+    assert.deepEqual(patches[0], { media_format: 'TV' });
+  });
+
+  it('falls back cleanly when metadata_needs_review column is missing (42703)', async () => {
+    let getCalls = 0;
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        getCalls++;
+        if (url.includes('metadata_needs_review')) {
+          return new Response('{"code":"42703","message":"column active_shows.metadata_needs_review does not exist"}', { status: 400 });
+        }
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
+        return jsonResponse([
+          { id: 'gt-2', show_name: 'Golden Time', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 19951,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 1,
+                  format: 'MOVIE',
+                  popularity: 5000,
+                },
+                {
+                  id: 17895,
+                  title: { english: 'Golden Time', romaji: 'Golden Time', native: null },
+                  synonyms: [],
+                  episodes: 24,
+                  format: 'TV',
+                  popularity: 180000,
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-28T05:00:00.000Z',
+    });
+
+    assert.equal(getCalls, 3);
+    assert.equal(stats.matchedCount, 1);
+    assert.equal(stats.needsReviewCount, 1);
+    assert.deepEqual(patches[0], {
+      total_episodes: 24,
+      latest_episode: 24,
+      metadata_checked_at: '2026-12-28T05:00:00.000Z',
+      media_format: 'TV',
     });
   });
 

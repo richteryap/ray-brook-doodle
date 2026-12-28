@@ -24,6 +24,7 @@ import {
   X,
   ExternalLink,
   Info,
+  Pencil,
 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -52,6 +53,7 @@ interface LibraryShow {
   total_episodes: number | null;
   metadata_checked_at?: string | null;
   media_format?: string | null;
+  metadata_needs_review?: boolean | null;
   updated_at: string;
 }
 
@@ -113,6 +115,11 @@ export default function Account() {
   const [librarySearch, setLibrarySearch] = useState("");
   const [hasMetadataColumn, setHasMetadataColumn] = useState(true);
   const [showUnmatchedOnly, setShowUnmatchedOnly] = useState(false);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -190,6 +197,7 @@ export default function Account() {
       const collected: LibraryShow[] = [];
       let includeMetadata = true;
       let includeFormat = true;
+      let includeNeedsReview = true;
       let offset = 0;
 
       while (true) {
@@ -200,6 +208,7 @@ export default function Account() {
           "total_episodes",
           ...(includeMetadata ? ["metadata_checked_at"] : []),
           ...(includeFormat ? ["media_format"] : []),
+          ...(includeNeedsReview ? ["metadata_needs_review"] : []),
           "updated_at",
         ].join(", ");
 
@@ -214,15 +223,25 @@ export default function Account() {
 
         if (fetchError) {
           const msg = fetchError.message || "";
+          if (includeNeedsReview && /metadata_needs_review/i.test(msg)) {
+            includeNeedsReview = false;
+            continue;
+          }
           if (includeFormat && /media_format/i.test(msg)) {
             includeFormat = false;
             continue;
           }
-          if (includeMetadata && isMissingMetadataColumnError(fetchError)) {
-            if (includeFormat && fetchError.code === "42703") {
+          if (fetchError.code === "42703") {
+            if (includeNeedsReview) {
+              includeNeedsReview = false;
+              continue;
+            }
+            if (includeFormat) {
               includeFormat = false;
               continue;
             }
+          }
+          if (includeMetadata && isMissingMetadataColumnError(fetchError)) {
             includeMetadata = false;
             continue;
           }
@@ -235,6 +254,9 @@ export default function Account() {
           ...row,
           metadata_checked_at: includeMetadata ? row.metadata_checked_at : null,
           media_format: includeFormat ? row.media_format : null,
+          metadata_needs_review: includeNeedsReview
+            ? Boolean(row.metadata_needs_review)
+            : false,
         }));
         collected.push(...batch);
         if (batch.length < LIBRARY_PAGE_SIZE) break;
@@ -293,21 +315,42 @@ export default function Account() {
     [filteredAndSortedLogs, logsVisibleCount]
   );
 
-  const unmatchedCount = useMemo(() => {
-    if (!hasMetadataColumn) return 0;
-    return libraryItems.filter(
-      (item) => item.total_episodes === null && Boolean(item.metadata_checked_at)
-    ).length;
-  }, [hasMetadataColumn, libraryItems]);
+  const isRowUnmatched = useCallback(
+    (item: LibraryShow) =>
+      hasMetadataColumn &&
+      item.total_episodes === null &&
+      Boolean(item.metadata_checked_at),
+    [hasMetadataColumn]
+  );
 
-  const effectiveUnmatchedOnly = showUnmatchedOnly && unmatchedCount > 0;
+  const isRowNeedsReview = useCallback(
+    (item: LibraryShow) =>
+      item.total_episodes !== null &&
+      item.total_episodes > 0 &&
+      Boolean(item.metadata_needs_review),
+    []
+  );
+
+  const unmatchedCount = useMemo(
+    () => libraryItems.filter(isRowUnmatched).length,
+    [libraryItems, isRowUnmatched]
+  );
+
+  const needsReviewCount = useMemo(
+    () => libraryItems.filter(isRowNeedsReview).length,
+    [libraryItems, isRowNeedsReview]
+  );
+
+  const attentionCount = unmatchedCount + needsReviewCount;
+  const effectiveAttentionOnly = showUnmatchedOnly && attentionCount > 0;
 
   const groupedLibrary = useMemo(() => {
     const query = normalizeTitle(librarySearch);
     const filtered = libraryItems.filter((item) => {
       if (
-        effectiveUnmatchedOnly &&
-        !(item.total_episodes === null && Boolean(item.metadata_checked_at))
+        effectiveAttentionOnly &&
+        !isRowUnmatched(item) &&
+        !isRowNeedsReview(item)
       ) {
         return false;
       }
@@ -329,12 +372,25 @@ export default function Account() {
       }
     }
 
+    for (const items of groups.values()) {
+      items.sort((a, b) => {
+        const cmp = a.show_name.localeCompare(b.show_name);
+        return cmp !== 0 ? cmp : a.id.localeCompare(b.id);
+      });
+    }
+
     return Array.from(groups.entries()).sort(([a], [b]) => {
       if (a === "#") return -1;
       if (b === "#") return 1;
       return a.localeCompare(b);
     });
-  }, [libraryItems, librarySearch, effectiveUnmatchedOnly]);
+  }, [
+    libraryItems,
+    librarySearch,
+    effectiveAttentionOnly,
+    isRowUnmatched,
+    isRowNeedsReview,
+  ]);
 
   const handleImportComplete = useCallback(
     (summary: {
@@ -373,20 +429,199 @@ export default function Account() {
                 latest_episode: totalEpisodes,
                 metadata_checked_at: checkedAt,
                 media_format: mediaFormat ?? row.media_format ?? null,
+                metadata_needs_review: false,
               }
             : row
         );
-        const remainingUnmatched = next.filter(
+        const remainingAttention = next.filter(
           (row) =>
-            row.total_episodes === null && Boolean(row.metadata_checked_at)
+            (hasMetadataColumn &&
+              row.total_episodes === null &&
+              Boolean(row.metadata_checked_at)) ||
+            (row.total_episodes !== null &&
+              row.total_episodes > 0 &&
+              Boolean(row.metadata_needs_review))
         ).length;
-        if (remainingUnmatched === 0) {
+        if (remainingAttention === 0) {
           setShowUnmatchedOnly(false);
         }
         return next;
       });
     },
-    []
+    [hasMetadataColumn]
+  );
+
+  const handleConfirmMatch = useCallback(
+    async (item: LibraryShow) => {
+      if (!currentUser || confirmingId) return;
+      setConfirmingId(item.id);
+      setLibraryError(null);
+
+      try {
+        const { error: updateError } = await supabase
+          .from("active_shows")
+          .update({ metadata_needs_review: false })
+          .eq("user_id", currentUser.id)
+          .eq("id", item.id)
+          .eq("is_archived", true);
+
+        if (updateError) {
+          throw new Error(updateError.message || "Failed to confirm match.");
+        }
+
+        setLibraryItems((prev) => {
+          const next = prev.map((row) =>
+            row.id === item.id ? { ...row, metadata_needs_review: false } : row
+          );
+          const remainingAttention = next.filter(
+            (row) =>
+              (hasMetadataColumn &&
+                row.total_episodes === null &&
+                Boolean(row.metadata_checked_at)) ||
+              (row.total_episodes !== null &&
+                row.total_episodes > 0 &&
+                Boolean(row.metadata_needs_review))
+          ).length;
+          if (remainingAttention === 0) {
+            setShowUnmatchedOnly(false);
+          }
+          return next;
+        });
+      } catch (err: unknown) {
+        setLibraryError(
+          err instanceof Error ? err.message : "Failed to confirm match."
+        );
+      } finally {
+        setConfirmingId(null);
+      }
+    },
+    [currentUser, confirmingId, hasMetadataColumn]
+  );
+
+  const startRenaming = useCallback((item: LibraryShow) => {
+    setRenamingId(item.id);
+    setRenameValue(item.show_name);
+    setRenameError(null);
+  }, []);
+
+  const cancelRenaming = useCallback(() => {
+    if (renameSaving) return;
+    setRenamingId(null);
+    setRenameValue("");
+    setRenameError(null);
+  }, [renameSaving]);
+
+  const handleSaveRename = useCallback(
+    async (item: LibraryShow) => {
+      if (!currentUser || renameSaving) return;
+      const trimmed = renameValue.trim();
+      if (!trimmed) {
+        setRenameError("Title cannot be empty.");
+        return;
+      }
+      if (trimmed === item.show_name.trim()) {
+        setRenamingId(null);
+        setRenameValue("");
+        setRenameError(null);
+        return;
+      }
+
+      setRenameSaving(true);
+      setRenameError(null);
+
+      try {
+        const targetNorm = normalizeTitle(trimmed);
+        let offset = 0;
+
+        while (true) {
+          const { data: existingRows, error: checkError } = await supabase
+            .from("active_shows")
+            .select("id, show_name, is_archived")
+            .eq("user_id", currentUser.id)
+            .order("id", { ascending: true })
+            .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
+
+          if (checkError) {
+            throw new Error(
+              checkError.message || "Failed to check for duplicate titles."
+            );
+          }
+
+          const rows = existingRows || [];
+          const duplicate = rows.find(
+            (row) =>
+              row.id !== item.id &&
+              normalizeTitle(row.show_name) === targetNorm
+          );
+          if (duplicate) {
+            setRenameError(
+              `A title with this name already exists in your ${
+                duplicate.is_archived ? "Library" : "Currently Watching"
+              }.`
+            );
+            setRenameSaving(false);
+            return;
+          }
+
+          if (rows.length < LIBRARY_PAGE_SIZE) break;
+          offset += LIBRARY_PAGE_SIZE;
+        }
+
+        let updateRes = await supabase
+          .from("active_shows")
+          .update({ show_name: trimmed, metadata_checked_at: null })
+          .eq("user_id", currentUser.id)
+          .eq("id", item.id)
+          .eq("is_archived", true);
+
+        if (updateRes.error && isMissingMetadataColumnError(updateRes.error)) {
+          updateRes = await supabase
+            .from("active_shows")
+            .update({ show_name: trimmed })
+            .eq("user_id", currentUser.id)
+            .eq("id", item.id)
+            .eq("is_archived", true);
+        }
+
+        if (updateRes.error) {
+          throw new Error(
+            updateRes.error.message || "Failed to rename title."
+          );
+        }
+
+        setLibraryItems((prev) => {
+          const next = prev.map((row) =>
+            row.id === item.id
+              ? { ...row, show_name: trimmed, metadata_checked_at: null }
+              : row
+          );
+          const remainingAttention = next.filter(
+            (row) =>
+              (hasMetadataColumn &&
+                row.total_episodes === null &&
+                Boolean(row.metadata_checked_at)) ||
+              (row.total_episodes !== null &&
+                row.total_episodes > 0 &&
+                Boolean(row.metadata_needs_review))
+          ).length;
+          if (remainingAttention === 0) {
+            setShowUnmatchedOnly(false);
+          }
+          return next;
+        });
+
+        setRenamingId(null);
+        setRenameValue("");
+        setRenameError(null);
+      } catch (err: unknown) {
+        setRenameError(
+          err instanceof Error ? err.message : "Failed to rename title."
+        );
+      } finally {
+        setRenameSaving(false);
+      }
+    },
+    [currentUser, renameSaving, renameValue, hasMetadataColumn]
   );
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -1289,14 +1524,22 @@ export default function Account() {
                 {/* LIBRARY TAB */}
                 {activeTab === "library" && (
                   <div className="space-y-4">
-                    {!libraryLoading && unmatchedCount > 0 && (
+                    {!libraryLoading && attentionCount > 0 && (
                       <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                           <p className="text-xs font-medium text-amber-900">
-                            {unmatchedCount}{" "}
-                            {unmatchedCount === 1 ? "title" : "titles"}{" "}
-                            couldn&apos;t auto-match episode counts
+                            {unmatchedCount > 0 && needsReviewCount > 0
+                              ? `${unmatchedCount} unmatched · ${needsReviewCount} to confirm`
+                              : needsReviewCount > 0
+                                ? `${needsReviewCount} ${
+                                    needsReviewCount === 1
+                                      ? "title needs"
+                                      : "titles need"
+                                  } match confirmation`
+                                : `${unmatchedCount} ${
+                                    unmatchedCount === 1 ? "title" : "titles"
+                                  } couldn't auto-match episode counts`}
                           </p>
                         </div>
                         <button
@@ -1306,9 +1549,13 @@ export default function Account() {
                           }
                           className="self-start sm:self-center shrink-0 px-3 py-1.5 bg-white border border-amber-300 text-amber-800 font-bold text-xs rounded-lg hover:bg-amber-100/60 transition-colors cursor-pointer"
                         >
-                          {effectiveUnmatchedOnly
+                          {effectiveAttentionOnly
                             ? "Show all"
-                            : "Show unmatched only"}
+                            : unmatchedCount > 0 && needsReviewCount > 0
+                              ? "Show all needing attention"
+                              : needsReviewCount > 0
+                                ? "Show needs review"
+                                : "Show unmatched only"}
                         </button>
                       </div>
                     )}
@@ -1393,10 +1640,10 @@ export default function Account() {
                         <p className="text-sm text-slate-500 max-w-sm">
                           {libraryItems.length === 0
                             ? "Completed and archived series will appear here in alphabetical order."
-                            : effectiveUnmatchedOnly
+                            : effectiveAttentionOnly
                               ? librarySearch
-                                ? `No unmatched titles match "${librarySearch}".`
-                                : "All titles have matched episode counts."
+                                ? `No titles needing attention match "${librarySearch}".`
+                                : "All titles are matched and confirmed."
                               : `No library titles match "${librarySearch}".`}
                         </p>
                       </div>
@@ -1421,10 +1668,73 @@ export default function Account() {
                                   hasMetadataColumn &&
                                   item.total_episodes === null &&
                                   !item.metadata_checked_at;
-                                const isUnmatched =
-                                  hasMetadataColumn &&
-                                  item.total_episodes === null &&
-                                  Boolean(item.metadata_checked_at);
+                                const isUnmatched = isRowUnmatched(item);
+                                const isNeedsReview = isRowNeedsReview(item);
+                                const isMatched =
+                                  item.total_episodes !== null &&
+                                  item.total_episodes > 0;
+                                const isRenaming =
+                                  isUnmatched && renamingId === item.id;
+
+                                if (isRenaming) {
+                                  return (
+                                    <div
+                                      key={item.id}
+                                      className="px-4 py-3 space-y-2 bg-amber-50/40"
+                                    >
+                                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                                        <input
+                                          type="text"
+                                          value={renameValue}
+                                          onChange={(e) =>
+                                            setRenameValue(e.target.value)
+                                          }
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                              e.preventDefault();
+                                              handleSaveRename(item);
+                                            } else if (e.key === "Escape") {
+                                              e.preventDefault();
+                                              cancelRenaming();
+                                            }
+                                          }}
+                                          disabled={renameSaving}
+                                          autoFocus
+                                          aria-label="New title"
+                                          className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 disabled:opacity-60"
+                                        />
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleSaveRename(item)
+                                            }
+                                            disabled={renameSaving}
+                                            className="px-3 py-1.5 bg-slate-900 text-white font-bold text-xs rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                          >
+                                            {renameSaving && (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            )}
+                                            Save
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={cancelRenaming}
+                                            disabled={renameSaving}
+                                            className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
+                                          >
+                                            Cancel
+                                          </button>
+                                        </div>
+                                      </div>
+                                      {renameError && (
+                                        <p className="text-xs font-medium text-red-600">
+                                          {renameError}
+                                        </p>
+                                      )}
+                                    </div>
+                                  );
+                                }
 
                                 return (
                                   <div
@@ -1441,25 +1751,82 @@ export default function Account() {
                                             {item.media_format}
                                           </span>
                                         )}
-                                      {item.total_episodes !== null &&
-                                        item.total_episodes > 0 && (
-                                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
-                                            {item.total_episodes}{" "}
-                                            {item.total_episodes === 1
-                                              ? "ep"
-                                              : "eps"}
-                                          </span>
-                                        )}
-                                      {isPending && (
-                                        <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">
-                                          Pending
+                                      {isMatched && (
+                                        <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                                          {item.total_episodes}{" "}
+                                          {item.total_episodes === 1
+                                            ? "ep"
+                                            : "eps"}
                                         </span>
+                                      )}
+                                      {isNeedsReview && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleConfirmMatch(item)
+                                            }
+                                            disabled={confirmingId === item.id}
+                                            className="px-3 py-1 bg-emerald-600 text-white font-bold text-xs rounded-lg hover:bg-emerald-700 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1"
+                                          >
+                                            {confirmingId === item.id ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Check className="w-3 h-3" />
+                                            )}
+                                            Confirm
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setMatchingShow(item)
+                                            }
+                                            disabled={confirmingId === item.id}
+                                            className="px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors disabled:opacity-50 cursor-pointer"
+                                          >
+                                            Change
+                                          </button>
+                                        </>
+                                      )}
+                                      {isMatched && !isNeedsReview && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setMatchingShow(item)}
+                                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                                          title="Change AniList match"
+                                          aria-label="Change AniList match"
+                                        >
+                                          <Pencil className="w-3.5 h-3.5" />
+                                        </button>
+                                      )}
+                                      {isPending && (
+                                        <>
+                                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-500">
+                                            Pending
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setMatchingShow(item)
+                                            }
+                                            className="px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                          >
+                                            Match
+                                          </button>
+                                        </>
                                       )}
                                       {isUnmatched && (
                                         <>
                                           <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-xs font-bold text-amber-700">
                                             Unmatched
                                           </span>
+                                          <button
+                                            type="button"
+                                            onClick={() => startRenaming(item)}
+                                            className="px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
+                                          >
+                                            Rename
+                                          </button>
                                           <button
                                             type="button"
                                             onClick={() =>

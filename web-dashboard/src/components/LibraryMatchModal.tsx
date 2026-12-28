@@ -28,7 +28,9 @@ function isMissingOptionalColumnError(
   if (!err) return false;
   return (
     err.code === "42703" ||
-    /metadata_checked_at|media_format/i.test(err.message || "")
+    /metadata_checked_at|media_format|metadata_needs_review/i.test(
+      err.message || "",
+    )
   );
 }
 
@@ -122,10 +124,25 @@ export default function LibraryMatchModal({
           latest_episode: match.episodes,
           metadata_checked_at: nowIso,
           media_format: match.format ?? "",
+          metadata_needs_review: false,
         })
         .eq("user_id", userId)
         .eq("id", item.id)
         .eq("is_archived", true);
+
+      if (result.error && isMissingOptionalColumnError(result.error)) {
+        result = await supabase
+          .from("active_shows")
+          .update({
+            total_episodes: match.episodes,
+            latest_episode: match.episodes,
+            metadata_checked_at: nowIso,
+            media_format: match.format ?? "",
+          })
+          .eq("user_id", userId)
+          .eq("id", item.id)
+          .eq("is_archived", true);
+      }
 
       if (result.error && isMissingOptionalColumnError(result.error)) {
         result = await supabase
@@ -193,7 +210,7 @@ export default function LibraryMatchModal({
               id="library-match-modal-title"
               className="text-lg font-bold text-slate-900"
             >
-              Match Episode Count
+              Match AniList Entry
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
               Matching{" "}
