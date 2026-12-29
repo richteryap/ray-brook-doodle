@@ -437,7 +437,7 @@ export default function LibraryScreen() {
           className="flex-1"
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: isSelectionMode ? 100 : 32 }}
-          stickySectionHeadersEnabled={true}
+          stickySectionHeadersEnabled={false}
           refreshControl={
             <RefreshControl
               refreshing={isPullRefreshing}
@@ -513,8 +513,8 @@ export default function LibraryScreen() {
             )
           }
           renderSectionHeader={({ section: { title } }) => (
-            <View className="bg-slate-100/95 dark:bg-slate-900/95 pt-2 pb-1">
-              <Text className="text-lg font-bold text-slate-900 dark:text-white px-1">
+            <View className="bg-slate-100 dark:bg-slate-900 pt-3 pb-1.5">
+              <Text className="text-2xl font-extrabold text-slate-900 dark:text-white px-1">
                 {title}
               </Text>
             </View>
