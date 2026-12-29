@@ -289,6 +289,21 @@ export default function HowToUseScreen() {
               </View>
             </View>
 
+            {/* Feature: Android Home-Screen Widgets */}
+            <View className="flex-row items-start">
+              <View className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-700 items-center justify-center mr-3 mt-0.5">
+                <Ionicons name="grid-outline" size={18} color={primaryColor} />
+              </View>
+              <View className="flex-1">
+                <Text className="text-sm font-bold text-slate-900 dark:text-white">
+                  Android Home-Screen Widgets
+                </Text>
+                <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
+                  Add the 2×2 (Today / Up Next) or 4×4 (4-day schedule & Other Active) widgets to your home screen for quick glanceable updates with background refresh and tap-to-open.
+                </Text>
+              </View>
+            </View>
+
             {/* Feature: Library */}
             <View className="flex-row items-start">
               <View className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-500/10 items-center justify-center mr-3 mt-0.5">
@@ -299,7 +314,7 @@ export default function HowToUseScreen() {
                   Library
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Alphabetical cloud archive of all completed and saved shows with pull-to-refresh sync.
+                  Alphabetical cloud archive of completed shows with media format badges, direct adding of finished anime, pull-to-refresh sync, and long-press multi-select to Unarchive back to Currently Watching.
                 </Text>
               </View>
             </View>
@@ -344,7 +359,7 @@ export default function HowToUseScreen() {
                   Data Ownership & Security
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Export your full streaming records and active shows to CSV anytime from Account, and instantly regenerate your secret API key if compromised.
+                  Use separate Export Library and Export Logs CSV downloads anytime from Account (or Bulk Library Import on the Web Dashboard), and instantly regenerate your secret API key if compromised.
                 </Text>
               </View>
             </View>

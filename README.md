@@ -18,9 +18,10 @@ Grab the latest compiled builds directly from the **[Releases](../../releases)**
 
 ```text
 ray-brook/
-├── .github/workflows/       # CI/CD pipelines (EAS build & GitHub Release packaging)
+├── .github/workflows/       # CI/CD releases, Supabase keep-alive & hourly episode enrichment
 ├── browser-extension/       # Manifest V3 Chrome extension for browser-based logging
 ├── main-app/                # React Native (Expo) cross-platform mobile application
+├── scripts/                 # Background AniList metadata enricher & unit tests
 ├── web-dashboard/           # Next.js 15 (App Router) web application with SSR & Open Graph previews
 ├── bookmarklet.txt          # Quick single-click browser bookmarklet logger
 └── README.md                # Project documentation and setup guide
@@ -38,7 +39,7 @@ ray-brook/
 - **Android Home-Screen Widgets**: Flat, cardless `2×2` (Today / Up Next) and resizable `4×4` (4-day calendar & `Other Active`) native widgets built with `expo-widgets` and `@expo/ui`, featuring automatic background refresh (`expo-background-task`), tap-to-open (`raybrook://`), and privacy wipe on logout. *(Requires a built APK — not supported in Expo Go.)*
 - **Manual Logging & Title Tracking**: Instant 1-tap episode increment (+1) and "+ Add Title" manual series tracking (with debounced AniList search & airing status gating), complete with editable timestamps and 5-second undo rollback.
 - **Anime Details & 5-Week Cache**: On-demand AniList GraphQL metadata (English, Romaji, and Native titles, format type, premiered season, synopsis, status, studio, genres, broadcast schedule) with a rolling 5-week offline cache.
-- **Watchlist & Library Management**: Real-time title search filtering, media format tags (TV, Movie, Ona, Ova), bulk-drop, archive-to-Library for completed shows, direct Library archiving (`FINISHED` titles), and safe **Unarchive** back to Currently Watching.
+- **Watchlist & Library Management**: Real-time title search filtering, persisted media format tags (TV, Movie, Ona, Ova) from Supabase with local cache fallback (no client-side AniList format floods), surfaced AniList search errors (`429`/offline) in Add Title modals, bulk-drop, archive-to-Library for completed shows, direct Library archiving (`FINISHED` titles), safe **Unarchive** back to Currently Watching, and separate **Export Library** & **Export Logs** CSV downloads.
 - **Chronological Logs**: Audit trail displaying the 100 latest watched episodes with exact device/server timestamps.
 
 ### 2. Web Dashboard (`/web-dashboard`)
@@ -46,7 +47,7 @@ ray-brook/
 - Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
 - Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and live Supabase Realtime subscriptions.
 - Real-time title search filtering and automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
-- Account management center featuring **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside secure API key reveal/rotation and sanitized CSV data export, plus split-screen auth with a built-in setup guide.
+- Account management center featuring **`User Settings`**, **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside secure API key reveal/rotation, **Bulk Library Import** (CSV/paste with UTF-8/Windows-1252/UTF-16 decoding & duplicate dry-run), **Manual AniList Match / Re-match** (canonicalizes Library titles to AniList's `title.english || title.romaji` and offers 1-click removal on duplicate collisions), **TV-default tie confirmation** (`Confirm` / `Change`), flagged duplicate removal, and separate sanitized **Export Library** & **Export Logs** CSV downloads (plus split-screen auth with a built-in setup guide).
 
 ### 3. Browser Extension (`/browser-extension`)
 
@@ -99,6 +100,12 @@ Builds and distribution packages are managed automatically via GitHub Actions:
 - **Pushing tag `ext-v*`** bundles the extension into `.zip` and `.xpi` packages and attaches them to a GitHub Release.
 - **Pushing tag `web-v*`** publishes a GitHub Release tagged with change notes and direct access to the live Vercel web deployment.
 - **Scheduled every 5 days (`keep-alive.yml`)** pings the Supabase `get_public_profile` RPC to prevent free-tier project auto-pausing.
+- **Scheduled hourly at `:37` (`enrich-episodes.yml`)** runs `scripts/enrich-episodes.mjs` (`120` titles/run default, up to `180` via manual dispatch) to enrich bulk-imported Library titles with canonical AniList titles (`title.english || title.romaji`), episode counts, and `media_format`, backfill `media_format` on existing archived shows (without altering `show_name`), flag exact-title TV+Movie ties (`metadata_needs_review`) and per-user duplicates (`duplicate_of`), and open/append a zero-PII GitHub Issue for unmatched titles.
+
+### Database Notes (`active_shows`)
+
+- Optional enrichment columns (clients fall back gracefully on `42703` if absent): `metadata_checked_at timestamptz`, `media_format text`, `metadata_needs_review boolean NOT NULL DEFAULT false`, and `duplicate_of text`.
+- Keep `active_shows.status` synchronized across all writers (`Watching` / `Completed`) via the `BEFORE INSERT OR UPDATE` trigger `sync_active_show_status()`.
 
 ## ©️ License
 

@@ -56,7 +56,7 @@ const ECOSYSTEM_PILLS = [
   { label: "Weekly Release Schedule", icon: Calendar },
   { label: "Public Watchlist", icon: Globe },
   { label: "Android Offline App", icon: Smartphone },
-  { label: "CSV Export", icon: Download },
+  { label: "Bulk Import & CSV Export", icon: Download },
 ];
 
 export default function HowToUseGuide({
@@ -356,8 +356,10 @@ export default function HowToUseGuide({
             <div>
               <p className="text-sm font-bold text-slate-900">Library</p>
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
-                Alphabetical cloud archive of all completed and saved shows with
-                one-click Unarchive back to Currently Watching.
+                Alphabetical cloud archive with media format tags, bulk
+                CSV/paste import with background AniList enrichment, manual
+                Match/Re-match (updating to canonical AniList titles),
+                TV-default tie confirmation, and 1-click duplicate removal.
               </p>
             </div>
           </div>
@@ -371,9 +373,9 @@ export default function HowToUseGuide({
                 Data Ownership &amp; Key Rotation
               </p>
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
-                Export your full streaming watchlist and library to CSV anytime
-                from User Settings, and instantly regenerate your secret API key
-                if it is ever compromised.
+                Use separate Export Library and Export Logs CSV downloads or
+                Import Data anytime from User Settings, and instantly regenerate
+                your secret API key if it is ever compromised.
               </p>
             </div>
           </div>
