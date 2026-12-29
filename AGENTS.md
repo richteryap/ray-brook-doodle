@@ -6,7 +6,7 @@ Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before 
 
 ## Core Rules
 
-- **Zero Display Renaming:** Never alter `show_name` stored in Supabase or displayed in UI text when matching/normalizing titles.
+- **Zero Display Renaming (Watching & Scrapers):** Never alter `show_name` stored in Supabase or displayed in UI text for Currently Watching shows, watch logs, or scraper/normalization masks. Bulk-imported Library rows (`is_archived = true`, `total_episodes IS NULL`) and explicit manual Library matches may canonicalize `show_name` to AniList's `title.english || title.romaji`.
 - **Scraper Parity:** Keep DOM scraping and character normalization in `browser-extension/content.js` and `bookmarklet.txt` identical.
 
 ## Roles & Model Routing

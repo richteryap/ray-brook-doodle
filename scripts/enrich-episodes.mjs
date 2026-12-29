@@ -354,6 +354,42 @@ export function buildSupabaseHeaders(serviceRoleKey, extra = {}) {
   return headers;
 }
 
+export function getCanonicalAniListTitle(media, fallback) {
+  const title = media?.title?.english || media?.title?.romaji || '';
+  return String(title).trim() || fallback;
+}
+
+async function loadUserExistingShows(baseUrl, serviceRoleKey, userId, fetchImpl) {
+  const PAGE_SIZE = 1000;
+  const collected = [];
+  let offset = 0;
+
+  while (true) {
+    const url =
+      `${baseUrl}/rest/v1/active_shows` +
+      `?select=id,show_name,is_archived&user_id=eq.${encodeURIComponent(userId)}` +
+      `&order=id.asc&limit=${PAGE_SIZE}&offset=${offset}`;
+    const res = await fetchImpl(url, {
+      method: 'GET',
+      headers: buildSupabaseHeaders(serviceRoleKey, {
+        Accept: 'application/json',
+      }),
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const batch = await res.json();
+    if (!Array.isArray(batch)) {
+      return null;
+    }
+    collected.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+
+  return collected;
+}
+
 async function patchShowRow(baseUrl, serviceRoleKey, id, body, fetchImpl) {
   const url = `${baseUrl}/rest/v1/active_shows?id=eq.${encodeURIComponent(id)}&is_archived=eq.true`;
   const res = await fetchImpl(url, {
@@ -364,10 +400,14 @@ async function patchShowRow(baseUrl, serviceRoleKey, id, body, fetchImpl) {
     }),
     body: JSON.stringify(body),
   });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Supabase PATCH failed (HTTP ${res.status}) for row ${id}: ${errText}`);
+  if (res.ok) {
+    return { ok: true, duplicate: false };
   }
+  const errText = await res.text().catch(() => '');
+  if (res.status === 409 || errText.includes('23505')) {
+    return { ok: false, duplicate: true };
+  }
+  throw new Error(`Supabase PATCH failed (HTTP ${res.status}) for row ${id}: ${errText}`);
 }
 
 async function notifyGitHubIssue({ unmatched, env, fetchImpl, logger, checkedAtIso }) {
@@ -451,6 +491,7 @@ function writeStepSummary(summaryPath, stats) {
     `- **Pending fetched:** ${stats.fetchedCount}`,
     `- **Matched:** ${stats.matchedCount}`,
     `- **Needs review (TV default):** ${stats.needsReviewCount}`,
+    `- **Flagged duplicates:** ${stats.duplicateCount}`,
     `- **Unmatched:** ${stats.unmatchedCount}`,
     `- **Deferred on rate-limit/error:** ${stats.deferredCount}`,
     '',
@@ -474,17 +515,20 @@ export async function runEnrichment(deps = {}) {
   const batchLimit = clampBatchLimit(env.BATCH_LIMIT);
   let hasMediaFormatColumn = true;
   let hasNeedsReviewColumn = true;
+  let hasDuplicateOfColumn = true;
   let fetchRes;
 
   while (true) {
     const selectCols = [
       'id',
+      'user_id',
       'show_name',
       'is_archived',
       'total_episodes',
       'latest_episode',
       ...(hasMediaFormatColumn ? ['media_format'] : []),
       ...(hasNeedsReviewColumn ? ['metadata_needs_review'] : []),
+      ...(hasDuplicateOfColumn ? ['duplicate_of'] : []),
     ].join(',');
 
     fetchRes = await fetchImpl(
@@ -503,6 +547,10 @@ export async function runEnrichment(deps = {}) {
     if (fetchRes.ok) break;
 
     const errText = await fetchRes.text().catch(() => '');
+    if (hasDuplicateOfColumn && /duplicate_of/i.test(errText)) {
+      hasDuplicateOfColumn = false;
+      continue;
+    }
     if (hasNeedsReviewColumn && /metadata_needs_review/i.test(errText)) {
       hasNeedsReviewColumn = false;
       continue;
@@ -512,6 +560,10 @@ export async function runEnrichment(deps = {}) {
       continue;
     }
     if (errText.includes('42703')) {
+      if (hasDuplicateOfColumn) {
+        hasDuplicateOfColumn = false;
+        continue;
+      }
       if (hasNeedsReviewColumn) {
         hasNeedsReviewColumn = false;
         continue;
@@ -568,6 +620,7 @@ export async function runEnrichment(deps = {}) {
       fetchedCount: 0,
       matchedCount: 0,
       needsReviewCount: 0,
+      duplicateCount: 0,
       unmatchedCount: 0,
       deferredCount: 0,
       unmatched: [],
@@ -579,8 +632,10 @@ export async function runEnrichment(deps = {}) {
 
   let matchedCount = 0;
   let needsReviewCount = 0;
+  let duplicateCount = 0;
   let deferredCount = 0;
   const unmatched = [];
+  const userShowsCache = new Map();
   const groupsByNorm = new Map();
 
   for (const row of rows) {
@@ -710,7 +765,52 @@ export async function runEnrichment(deps = {}) {
           minEpisodes: row.latest_episode > 1 ? row.latest_episode : undefined,
         });
         if (epRes.media) {
+          const canonicalTitle = getCanonicalAniListTitle(epRes.media, row.show_name);
+          const canonicalNorm = normalizeTitle(canonicalTitle);
+
+          const flagDuplicate = async (duplicateLabel) => {
+            const dupPatch = { metadata_checked_at: checkedAtIso };
+            if (hasNeedsReviewColumn) {
+              dupPatch.metadata_needs_review = false;
+            }
+            if (hasDuplicateOfColumn) {
+              dupPatch.duplicate_of = duplicateLabel;
+            }
+            await patchShowRow(baseUrl, serviceRoleKey, row.id, dupPatch, fetchImpl);
+            duplicateCount++;
+          };
+
+          if (row.user_id) {
+            if (!userShowsCache.has(row.user_id)) {
+              try {
+                const existing = await loadUserExistingShows(
+                  baseUrl,
+                  serviceRoleKey,
+                  row.user_id,
+                  fetchImpl,
+                );
+                userShowsCache.set(row.user_id, existing);
+              } catch {
+                userShowsCache.set(row.user_id, null);
+              }
+            }
+
+            const userShows = userShowsCache.get(row.user_id);
+            if (Array.isArray(userShows)) {
+              const dup = userShows.find(
+                (s) =>
+                  s.id !== row.id &&
+                  normalizeTitle(s.show_name) === canonicalNorm,
+              );
+              if (dup) {
+                await flagDuplicate(dup.show_name || canonicalTitle);
+                continue;
+              }
+            }
+          }
+
           const patchBody = {
+            show_name: canonicalTitle,
             total_episodes: epRes.media.episodes,
             latest_episode: epRes.media.episodes,
             metadata_checked_at: checkedAtIso,
@@ -721,7 +821,38 @@ export async function runEnrichment(deps = {}) {
           if (hasNeedsReviewColumn) {
             patchBody.metadata_needs_review = Boolean(epRes.needsReview);
           }
-          await patchShowRow(baseUrl, serviceRoleKey, row.id, patchBody, fetchImpl);
+          if (hasDuplicateOfColumn) {
+            patchBody.duplicate_of = null;
+          }
+
+          const patchRes = await patchShowRow(
+            baseUrl,
+            serviceRoleKey,
+            row.id,
+            patchBody,
+            fetchImpl,
+          );
+          if (patchRes.duplicate) {
+            await flagDuplicate(canonicalTitle);
+            continue;
+          }
+
+          if (row.user_id) {
+            const cachedShows = userShowsCache.get(row.user_id);
+            if (Array.isArray(cachedShows)) {
+              const localEntry = cachedShows.find((s) => s.id === row.id);
+              if (localEntry) {
+                localEntry.show_name = canonicalTitle;
+              } else {
+                cachedShows.push({
+                  id: row.id,
+                  show_name: canonicalTitle,
+                  is_archived: true,
+                });
+              }
+            }
+          }
+
           matchedCount++;
           if (epRes.needsReview) needsReviewCount++;
         } else {
@@ -747,13 +878,14 @@ export async function runEnrichment(deps = {}) {
     fetchedCount: rows.length,
     matchedCount,
     needsReviewCount,
+    duplicateCount,
     unmatchedCount: unmatched.length,
     deferredCount,
     unmatched,
   };
   writeStepSummary(env.GITHUB_STEP_SUMMARY, stats);
   logger.log(
-    `[enrich-episodes] Done: fetched=${stats.fetchedCount} matched=${stats.matchedCount} needsReview=${stats.needsReviewCount} unmatched=${stats.unmatchedCount} deferred=${stats.deferredCount}`,
+    `[enrich-episodes] Done: fetched=${stats.fetchedCount} matched=${stats.matchedCount} needsReview=${stats.needsReviewCount} duplicates=${stats.duplicateCount} unmatched=${stats.unmatchedCount} deferred=${stats.deferredCount}`,
   );
   return stats;
 }

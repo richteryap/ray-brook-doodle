@@ -8,6 +8,7 @@ import {
   findConfidentAniListMatch,
   formatCodeCell,
   formatMediaFormat,
+  getCanonicalAniListTitle,
   normalizeLooseTitle,
   normalizeTitle,
   resolveAniListMatch,
@@ -343,13 +344,12 @@ describe('runEnrichment integration (mocked fetch)', () => {
       calls.push({ url, method: options.method || 'GET', body: options.body });
 
       if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
-        assert.ok(!url.includes('user_id'));
         if (url.includes('media_format=is.null')) {
           return jsonResponse([]);
         }
         assert.ok(
           url.includes(
-            'select=id,show_name,is_archived,total_episodes,latest_episode,media_format,metadata_needs_review',
+            'select=id,user_id,show_name,is_archived,total_episodes,latest_episode,media_format,metadata_needs_review,duplicate_of',
           ),
         );
         assert.ok(url.includes('is_archived=eq.true&total_episodes=is.null&metadata_checked_at=is.null'));
@@ -419,13 +419,14 @@ describe('runEnrichment integration (mocked fetch)', () => {
     assert.ok(patches[0].url.includes('id=eq.id-1&is_archived=eq.true'));
     const matchBody = JSON.parse(patches[0].body);
     assert.deepEqual(matchBody, {
+      show_name: 'Frieren',
       total_episodes: 28,
       latest_episode: 28,
       metadata_checked_at: '2026-12-27T19:00:00.000Z',
       media_format: '',
       metadata_needs_review: false,
+      duplicate_of: null,
     });
-    assert.equal('show_name' in matchBody, false);
 
     assert.ok(patches[1].url.includes('id=eq.id-2&is_archived=eq.true'));
     assert.deepEqual(JSON.parse(patches[1].body), {
@@ -625,10 +626,12 @@ describe('runEnrichment integration (mocked fetch)', () => {
     assert.equal(getCalls, 2);
     assert.equal(stats.matchedCount, 1);
     assert.deepEqual(patches[0], {
+      show_name: 'Frieren',
       total_episodes: 28,
       latest_episode: 28,
       metadata_checked_at: '2026-12-28T03:00:00.000Z',
       metadata_needs_review: false,
+      duplicate_of: null,
     });
   });
 
@@ -692,11 +695,13 @@ describe('runEnrichment integration (mocked fetch)', () => {
     assert.equal(stats.unmatchedCount, 0);
     assert.equal(issueCalls.length, 0);
     assert.deepEqual(patches[0], {
+      show_name: 'Golden Time',
       total_episodes: 24,
       latest_episode: 24,
       metadata_checked_at: '2026-12-28T05:00:00.000Z',
       media_format: 'TV',
       metadata_needs_review: true,
+      duplicate_of: null,
     });
   });
 
@@ -813,10 +818,308 @@ describe('runEnrichment integration (mocked fetch)', () => {
     assert.equal(stats.matchedCount, 1);
     assert.equal(stats.needsReviewCount, 1);
     assert.deepEqual(patches[0], {
+      show_name: 'Golden Time',
       total_episodes: 24,
       latest_episode: 24,
       metadata_checked_at: '2026-12-28T05:00:00.000Z',
       media_format: 'TV',
+      duplicate_of: null,
+    });
+  });
+
+  it('renames primary imports to AniList canonical title while leaving format-only backfill untouched', async () => {
+    assert.equal(
+      getCanonicalAniListTitle({ title: { english: 'Frieren', romaji: 'Sousou no Frieren' } }, 'fallback'),
+      'Frieren',
+    );
+    assert.equal(
+      getCanonicalAniListTitle({ title: { english: null, romaji: 'Sousou no Frieren' } }, 'fallback'),
+      'Sousou no Frieren',
+    );
+    assert.equal(getCanonicalAniListTitle({ title: {} }, 'fallback'), 'fallback');
+
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) {
+        return jsonResponse([
+          { id: 'imp-1', user_id: 'u-1', show_name: 'Sousou no Frieren', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url.includes('media_format=is.null')) {
+        return jsonResponse([
+          { id: 'fmt-1', show_name: 'Sousou no Frieren', is_archived: true, total_episodes: 28, latest_episode: 28, media_format: null },
+        ]);
+      }
+      if (url.includes('user_id=eq.u-1')) {
+        return jsonResponse([
+          { id: 'imp-1', show_name: 'Sousou no Frieren', is_archived: true },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 154587,
+                  title: { english: "Frieren: Beyond Journey's End", romaji: 'Sousou no Frieren', native: null },
+                  synonyms: [],
+                  episodes: 28,
+                  format: 'TV',
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push({ url, body: JSON.parse(options.body) });
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-29T07:00:00.000Z',
+    });
+
+    assert.equal(stats.matchedCount, 2);
+    const primaryPatch = patches.find((p) => p.url.includes('id=eq.imp-1'));
+    const formatPatch = patches.find((p) => p.url.includes('id=eq.fmt-1'));
+    assert.equal(primaryPatch?.body.show_name, "Frieren: Beyond Journey's End");
+    assert.deepEqual(formatPatch?.body, { media_format: 'TV' });
+  });
+
+  it('flags normalized case-variant duplicates per user without opening GitHub issues', async () => {
+    const patches = [];
+    const issueCalls = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) {
+        return jsonResponse([
+          { id: 'dup-1', user_id: 'u-1', show_name: 'JJK', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url.includes('media_format=is.null')) return jsonResponse([]);
+      if (url.includes('user_id=eq.u-1')) {
+        return jsonResponse([
+          { id: 'watch-1', show_name: 'Jujutsu Kaisen', is_archived: false },
+          { id: 'dup-1', show_name: 'JJK', is_archived: true },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 113415,
+                  title: { english: 'JUJUTSU KAISEN', romaji: 'Jujutsu Kaisen', native: null },
+                  synonyms: ['JJK'],
+                  episodes: 24,
+                  format: 'TV',
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      if (url.includes('/issues')) {
+        issueCalls.push(url);
+        return jsonResponse([]);
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-29T07:00:00.000Z',
+    });
+
+    assert.equal(stats.matchedCount, 0);
+    assert.equal(stats.duplicateCount, 1);
+    assert.equal(stats.unmatchedCount, 0);
+    assert.equal(issueCalls.length, 0);
+    assert.deepEqual(patches[0], {
+      metadata_checked_at: '2026-12-29T07:00:00.000Z',
+      metadata_needs_review: false,
+      duplicate_of: 'Jujutsu Kaisen',
+    });
+  });
+
+  it('flags same-batch duplicates after the first row renames to the canonical title', async () => {
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) {
+        return jsonResponse([
+          { id: 'f-1', user_id: 'u-1', show_name: 'Frieren', is_archived: true, total_episodes: null, latest_episode: 0 },
+          { id: 'f-2', user_id: 'u-1', show_name: 'Sousou no Frieren', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url.includes('media_format=is.null')) return jsonResponse([]);
+      if (url.includes('user_id=eq.u-1')) {
+        return jsonResponse([
+          { id: 'f-1', show_name: 'Frieren', is_archived: true },
+          { id: 'f-2', show_name: 'Sousou no Frieren', is_archived: true },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        const frierenMedia = [
+          {
+            id: 154587,
+            title: { english: "Frieren: Beyond Journey's End", romaji: 'Sousou no Frieren', native: null },
+            synonyms: ['Frieren'],
+            episodes: 28,
+            format: 'TV',
+          },
+        ];
+        return jsonResponse({
+          data: {
+            s0: { media: frierenMedia },
+            s1: { media: frierenMedia },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push({ url, body: JSON.parse(options.body) });
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-29T07:00:00.000Z',
+    });
+
+    assert.equal(stats.matchedCount, 1);
+    assert.equal(stats.duplicateCount, 1);
+    assert.equal(patches[0].body.show_name, "Frieren: Beyond Journey's End");
+    assert.equal(patches[1].body.duplicate_of, "Frieren: Beyond Journey's End");
+  });
+
+  it('flags HTTP 409 (23505) collisions cleanly without aborting the batch', async () => {
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('total_episodes=is.null')) {
+        return jsonResponse([
+          { id: 'c-1', user_id: 'u-1', show_name: 'Alt Title', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url.includes('media_format=is.null')) return jsonResponse([]);
+      if (url.includes('user_id=eq.u-1')) {
+        return jsonResponse([]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 1,
+                  title: { english: 'Canonical Name', romaji: 'Canonical Name', native: null },
+                  synonyms: ['Alt Title'],
+                  episodes: 12,
+                  format: 'TV',
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        const body = JSON.parse(options.body);
+        patches.push(body);
+        if (body.show_name) {
+          return new Response('{"code":"23505","message":"duplicate key value violates unique constraint"}', { status: 409 });
+        }
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-29T07:00:00.000Z',
+    });
+
+    assert.equal(stats.matchedCount, 0);
+    assert.equal(stats.duplicateCount, 1);
+    assert.equal(patches.length, 2);
+    assert.equal(patches[1].duplicate_of, 'Canonical Name');
+  });
+
+  it('falls back cleanly when duplicate_of column is missing (42703)', async () => {
+    let getCalls = 0;
+    const patches = [];
+    const mockFetch = async (url, options = {}) => {
+      if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        getCalls++;
+        if (url.includes('duplicate_of')) {
+          return new Response('{"code":"42703","message":"column active_shows.duplicate_of does not exist"}', { status: 400 });
+        }
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
+        return jsonResponse([
+          { id: 'd-1', show_name: 'Sousou no Frieren', is_archived: true, total_episodes: null, latest_episode: 0 },
+        ]);
+      }
+      if (url === 'https://graphql.anilist.co') {
+        return jsonResponse({
+          data: {
+            s0: {
+              media: [
+                {
+                  id: 154587,
+                  title: { english: "Frieren: Beyond Journey's End", romaji: 'Sousou no Frieren', native: null },
+                  synonyms: [],
+                  episodes: 28,
+                  format: 'TV',
+                },
+              ],
+            },
+          },
+        });
+      }
+      if (options.method === 'PATCH') {
+        patches.push(JSON.parse(options.body));
+        return new Response(null, { status: 204 });
+      }
+      throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
+    };
+
+    const stats = await runEnrichment({
+      fetchImpl: mockFetch,
+      env: baseEnv,
+      sleepImpl: async () => {},
+      logger: { log: () => {}, warn: () => {} },
+      now: () => '2026-12-29T07:00:00.000Z',
+    });
+
+    assert.equal(getCalls, 3);
+    assert.equal(stats.matchedCount, 1);
+    assert.deepEqual(patches[0], {
+      show_name: "Frieren: Beyond Journey's End",
+      total_episodes: 28,
+      latest_episode: 28,
+      metadata_checked_at: '2026-12-29T07:00:00.000Z',
+      media_format: 'TV',
+      metadata_needs_review: false,
     });
   });
 

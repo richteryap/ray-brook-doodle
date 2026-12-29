@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Search, Loader2 } from "lucide-react";
+import { X, Search, Loader2, AlertTriangle, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
   searchAnimeTitlesWithStatus,
   type AniListSearchMatch,
 } from "@/lib/anilist";
+import { normalizeTitle } from "@/utils/mediaParser";
 
 export interface LibraryMatchModalProps {
   item: { id: string; show_name: string } | null;
@@ -14,13 +15,16 @@ export interface LibraryMatchModalProps {
   onClose: () => void;
   onMatched: (
     id: string,
+    showName: string,
     totalEpisodes: number,
     checkedAt: string,
     mediaFormat: string | null,
   ) => void;
+  onRemoved: (id: string) => void;
 }
 
 const DEBOUNCE_MS = 350;
+const PAGE_SIZE = 1000;
 
 function isMissingOptionalColumnError(
   err: { code?: string | null; message?: string | null } | null | undefined,
@@ -28,7 +32,7 @@ function isMissingOptionalColumnError(
   if (!err) return false;
   return (
     err.code === "42703" ||
-    /metadata_checked_at|media_format|metadata_needs_review/i.test(
+    /metadata_checked_at|media_format|metadata_needs_review|duplicate_of/i.test(
       err.message || "",
     )
   );
@@ -39,6 +43,7 @@ export default function LibraryMatchModal({
   userId,
   onClose,
   onMatched,
+  onRemoved,
 }: LibraryMatchModalProps) {
   const itemId = item?.id ?? null;
   const itemShowName = item?.show_name ?? "";
@@ -49,6 +54,11 @@ export default function LibraryMatchModal({
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [duplicateConflict, setDuplicateConflict] = useState<{
+    existingTitle: string;
+    isArchived: boolean;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -59,6 +69,8 @@ export default function LibraryMatchModal({
       setHasSearched(false);
       setSearchError(null);
       setSavingId(null);
+      setRemoving(false);
+      setDuplicateConflict(null);
       setError(null);
     }
   }, [itemId, itemShowName]);
@@ -66,13 +78,13 @@ export default function LibraryMatchModal({
   useEffect(() => {
     if (!itemId) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && savingId === null) {
+      if (e.key === "Escape" && savingId === null && !removing) {
         onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [itemId, savingId, onClose]);
+  }, [itemId, savingId, removing, onClose]);
 
   useEffect(() => {
     if (!itemId) return;
@@ -110,72 +122,126 @@ export default function LibraryMatchModal({
   if (!item) return null;
 
   const handleSelectMatch = async (match: AniListSearchMatch) => {
-    if (match.episodes === null || match.episodes <= 0) return;
+    if (match.episodes === null || match.episodes <= 0 || removing) return;
 
+    const canonicalTitle = match.title.trim() || item.show_name;
     setSavingId(match.id);
     setError(null);
+    setDuplicateConflict(null);
     const nowIso = new Date().toISOString();
 
     try {
-      let result = await supabase
-        .from("active_shows")
-        .update({
+      const targetNorm = normalizeTitle(canonicalTitle);
+      let offset = 0;
+
+      while (true) {
+        const { data: existingRows, error: checkError } = await supabase
+          .from("active_shows")
+          .select("id, show_name, is_archived")
+          .eq("user_id", userId)
+          .order("id", { ascending: true })
+          .range(offset, offset + PAGE_SIZE - 1);
+
+        if (checkError) {
+          throw new Error(
+            checkError.message || "Failed to check for duplicate titles.",
+          );
+        }
+
+        const rows = existingRows || [];
+        const duplicate = rows.find(
+          (row) =>
+            row.id !== item.id &&
+            normalizeTitle(row.show_name) === targetNorm,
+        );
+        if (duplicate) {
+          setDuplicateConflict({
+            existingTitle: duplicate.show_name,
+            isArchived: Boolean(duplicate.is_archived),
+          });
+          setSavingId(null);
+          return;
+        }
+
+        if (rows.length < PAGE_SIZE) break;
+        offset += PAGE_SIZE;
+      }
+
+      const fallbackPayloads = [
+        {
+          show_name: canonicalTitle,
           total_episodes: match.episodes,
           latest_episode: match.episodes,
           metadata_checked_at: nowIso,
           media_format: match.format ?? "",
           metadata_needs_review: false,
-        })
+          duplicate_of: null,
+        },
+        {
+          show_name: canonicalTitle,
+          total_episodes: match.episodes,
+          latest_episode: match.episodes,
+          metadata_checked_at: nowIso,
+          media_format: match.format ?? "",
+          metadata_needs_review: false,
+        },
+        {
+          show_name: canonicalTitle,
+          total_episodes: match.episodes,
+          latest_episode: match.episodes,
+          metadata_checked_at: nowIso,
+          media_format: match.format ?? "",
+        },
+        {
+          show_name: canonicalTitle,
+          total_episodes: match.episodes,
+          latest_episode: match.episodes,
+          metadata_checked_at: nowIso,
+        },
+        {
+          show_name: canonicalTitle,
+          total_episodes: match.episodes,
+          latest_episode: match.episodes,
+        },
+      ];
+
+      let result = await supabase
+        .from("active_shows")
+        .update(fallbackPayloads[0])
         .eq("user_id", userId)
         .eq("id", item.id)
         .eq("is_archived", true);
 
-      if (result.error && isMissingOptionalColumnError(result.error)) {
+      for (let i = 1; i < fallbackPayloads.length; i++) {
+        if (!result.error || !isMissingOptionalColumnError(result.error)) break;
         result = await supabase
           .from("active_shows")
-          .update({
-            total_episodes: match.episodes,
-            latest_episode: match.episodes,
-            metadata_checked_at: nowIso,
-            media_format: match.format ?? "",
-          })
-          .eq("user_id", userId)
-          .eq("id", item.id)
-          .eq("is_archived", true);
-      }
-
-      if (result.error && isMissingOptionalColumnError(result.error)) {
-        result = await supabase
-          .from("active_shows")
-          .update({
-            total_episodes: match.episodes,
-            latest_episode: match.episodes,
-            metadata_checked_at: nowIso,
-          })
-          .eq("user_id", userId)
-          .eq("id", item.id)
-          .eq("is_archived", true);
-      }
-
-      if (result.error && isMissingOptionalColumnError(result.error)) {
-        result = await supabase
-          .from("active_shows")
-          .update({
-            total_episodes: match.episodes,
-            latest_episode: match.episodes,
-          })
+          .update(fallbackPayloads[i])
           .eq("user_id", userId)
           .eq("id", item.id)
           .eq("is_archived", true);
       }
 
       if (result.error) {
+        if (result.error.code === "23505") {
+          setDuplicateConflict({
+            existingTitle: canonicalTitle,
+            isArchived: true,
+          });
+          return;
+        }
         throw new Error(
-          result.error.message || "Failed to update episode count.",
+          result.error.message || "Failed to update matched entry.",
         );
       }
 
-      onMatched(item.id, match.episodes, nowIso, match.format ?? null);
+      onMatched(
+        item.id,
+        canonicalTitle,
+        match.episodes,
+        nowIso,
+        match.format ?? null,
+      );
       onClose();
     } catch (err: unknown) {
       const message =
@@ -188,11 +254,39 @@ export default function LibraryMatchModal({
     }
   };
 
+  const handleRemoveDuplicate = async () => {
+    if (removing || savingId !== null) return;
+    setRemoving(true);
+    setError(null);
+
+    try {
+      const { error: deleteError } = await supabase
+        .from("active_shows")
+        .delete()
+        .eq("user_id", userId)
+        .eq("id", item.id)
+        .eq("is_archived", true);
+
+      if (deleteError) {
+        throw new Error(deleteError.message || "Failed to remove duplicate.");
+      }
+
+      onRemoved(item.id);
+      onClose();
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error ? err.message : "Failed to remove duplicate.",
+      );
+    } finally {
+      setRemoving(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
       onClick={(e) => {
-        if (e.target === e.currentTarget && savingId === null) {
+        if (e.target === e.currentTarget && savingId === null && !removing) {
           onClose();
         }
       }}
@@ -213,15 +307,15 @@ export default function LibraryMatchModal({
               Match AniList Entry
             </h2>
             <p className="text-xs text-slate-500 mt-0.5 truncate">
-              Matching{" "}
-              <span className="font-bold text-slate-700">{item.show_name}</span>
-              {" · "}Searching won&apos;t rename your saved title
+              Selecting a match will update{" "}
+              <span className="font-bold text-slate-700">{item.show_name}</span>{" "}
+              to the AniList title
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            disabled={savingId !== null}
+            disabled={savingId !== null || removing}
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors disabled:opacity-40 cursor-pointer shrink-0"
             aria-label="Close match modal"
           >
@@ -236,7 +330,10 @@ export default function LibraryMatchModal({
             <input
               type="text"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setDuplicateConflict(null);
+              }}
               placeholder="Search AniList title..."
               autoFocus
               className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all"
@@ -244,7 +341,10 @@ export default function LibraryMatchModal({
             {query && (
               <button
                 type="button"
-                onClick={() => setQuery("")}
+                onClick={() => {
+                  setQuery("");
+                  setDuplicateConflict(null);
+                }}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
                 aria-label="Clear search"
               >
@@ -256,6 +356,36 @@ export default function LibraryMatchModal({
 
         {/* Results Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2.5">
+          {duplicateConflict && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+              <div className="flex items-start gap-2 min-w-0">
+                <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <p className="text-xs font-medium text-red-800">
+                  Already in your{" "}
+                  <span className="font-bold">
+                    {duplicateConflict.isArchived
+                      ? "Library"
+                      : "Currently Watching"}
+                  </span>{" "}
+                  as &quot;{duplicateConflict.existingTitle}&quot;.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRemoveDuplicate}
+                disabled={removing || savingId !== null}
+                className="self-start sm:self-center shrink-0 px-3 py-1.5 bg-red-600 text-white font-bold text-xs rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+              >
+                {removing ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3 h-3" />
+                )}
+                Remove
+              </button>
+            </div>
+          )}
+
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-xl font-medium">
               {error}
@@ -307,7 +437,7 @@ export default function LibraryMatchModal({
                 <button
                   key={match.id}
                   type="button"
-                  disabled={!hasEpisodes || savingId !== null}
+                  disabled={!hasEpisodes || savingId !== null || removing}
                   onClick={() => handleSelectMatch(match)}
                   className={`w-full text-left px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
                     hasEpisodes
@@ -354,7 +484,7 @@ export default function LibraryMatchModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={savingId !== null}
+            disabled={savingId !== null || removing}
             className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-40 cursor-pointer"
           >
             Cancel

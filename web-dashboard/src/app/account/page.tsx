@@ -25,6 +25,7 @@ import {
   ExternalLink,
   Info,
   Pencil,
+  Trash2,
 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -54,6 +55,7 @@ interface LibraryShow {
   metadata_checked_at?: string | null;
   media_format?: string | null;
   metadata_needs_review?: boolean | null;
+  duplicate_of?: string | null;
   updated_at: string;
 }
 
@@ -116,10 +118,7 @@ export default function Account() {
   const [hasMetadataColumn, setHasMetadataColumn] = useState(true);
   const [showUnmatchedOnly, setShowUnmatchedOnly] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState("");
-  const [renameSaving, setRenameSaving] = useState(false);
-  const [renameError, setRenameError] = useState<string | null>(null);
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -198,6 +197,7 @@ export default function Account() {
       let includeMetadata = true;
       let includeFormat = true;
       let includeNeedsReview = true;
+      let includeDuplicateOf = true;
       let offset = 0;
 
       while (true) {
@@ -209,6 +209,7 @@ export default function Account() {
           ...(includeMetadata ? ["metadata_checked_at"] : []),
           ...(includeFormat ? ["media_format"] : []),
           ...(includeNeedsReview ? ["metadata_needs_review"] : []),
+          ...(includeDuplicateOf ? ["duplicate_of"] : []),
           "updated_at",
         ].join(", ");
 
@@ -223,6 +224,10 @@ export default function Account() {
 
         if (fetchError) {
           const msg = fetchError.message || "";
+          if (includeDuplicateOf && /duplicate_of/i.test(msg)) {
+            includeDuplicateOf = false;
+            continue;
+          }
           if (includeNeedsReview && /metadata_needs_review/i.test(msg)) {
             includeNeedsReview = false;
             continue;
@@ -232,6 +237,10 @@ export default function Account() {
             continue;
           }
           if (fetchError.code === "42703") {
+            if (includeDuplicateOf) {
+              includeDuplicateOf = false;
+              continue;
+            }
             if (includeNeedsReview) {
               includeNeedsReview = false;
               continue;
@@ -257,6 +266,7 @@ export default function Account() {
           metadata_needs_review: includeNeedsReview
             ? Boolean(row.metadata_needs_review)
             : false,
+          duplicate_of: includeDuplicateOf ? row.duplicate_of || null : null,
         }));
         collected.push(...batch);
         if (batch.length < LIBRARY_PAGE_SIZE) break;
@@ -315,20 +325,33 @@ export default function Account() {
     [filteredAndSortedLogs, logsVisibleCount]
   );
 
+  const isRowDuplicate = useCallback(
+    (item: LibraryShow) =>
+      Boolean(item.duplicate_of && item.duplicate_of.trim().length > 0),
+    []
+  );
+
   const isRowUnmatched = useCallback(
     (item: LibraryShow) =>
+      !isRowDuplicate(item) &&
       hasMetadataColumn &&
       item.total_episodes === null &&
       Boolean(item.metadata_checked_at),
-    [hasMetadataColumn]
+    [hasMetadataColumn, isRowDuplicate]
   );
 
   const isRowNeedsReview = useCallback(
     (item: LibraryShow) =>
+      !isRowDuplicate(item) &&
       item.total_episodes !== null &&
       item.total_episodes > 0 &&
       Boolean(item.metadata_needs_review),
-    []
+    [isRowDuplicate]
+  );
+
+  const duplicateCount = useMemo(
+    () => libraryItems.filter(isRowDuplicate).length,
+    [libraryItems, isRowDuplicate]
   );
 
   const unmatchedCount = useMemo(
@@ -341,7 +364,7 @@ export default function Account() {
     [libraryItems, isRowNeedsReview]
   );
 
-  const attentionCount = unmatchedCount + needsReviewCount;
+  const attentionCount = duplicateCount + unmatchedCount + needsReviewCount;
   const effectiveAttentionOnly = showUnmatchedOnly && attentionCount > 0;
 
   const groupedLibrary = useMemo(() => {
@@ -349,6 +372,7 @@ export default function Account() {
     const filtered = libraryItems.filter((item) => {
       if (
         effectiveAttentionOnly &&
+        !isRowDuplicate(item) &&
         !isRowUnmatched(item) &&
         !isRowNeedsReview(item)
       ) {
@@ -388,6 +412,7 @@ export default function Account() {
     libraryItems,
     librarySearch,
     effectiveAttentionOnly,
+    isRowDuplicate,
     isRowUnmatched,
     isRowNeedsReview,
   ]);
@@ -413,9 +438,19 @@ export default function Account() {
     []
   );
 
+  const countRemainingAttention = useCallback(
+    (rows: LibraryShow[]) =>
+      rows.filter(
+        (row) =>
+          isRowDuplicate(row) || isRowUnmatched(row) || isRowNeedsReview(row)
+      ).length,
+    [isRowDuplicate, isRowUnmatched, isRowNeedsReview]
+  );
+
   const handleMatchedShow = useCallback(
     (
       id: string,
+      showName: string,
       totalEpisodes: number,
       checkedAt: string,
       mediaFormat: string | null
@@ -425,30 +460,68 @@ export default function Account() {
           row.id === id
             ? {
                 ...row,
+                show_name: showName,
                 total_episodes: totalEpisodes,
                 latest_episode: totalEpisodes,
                 metadata_checked_at: checkedAt,
                 media_format: mediaFormat ?? row.media_format ?? null,
                 metadata_needs_review: false,
+                duplicate_of: null,
               }
             : row
         );
-        const remainingAttention = next.filter(
-          (row) =>
-            (hasMetadataColumn &&
-              row.total_episodes === null &&
-              Boolean(row.metadata_checked_at)) ||
-            (row.total_episodes !== null &&
-              row.total_episodes > 0 &&
-              Boolean(row.metadata_needs_review))
-        ).length;
-        if (remainingAttention === 0) {
+        if (countRemainingAttention(next) === 0) {
           setShowUnmatchedOnly(false);
         }
         return next;
       });
     },
-    [hasMetadataColumn]
+    [countRemainingAttention]
+  );
+
+  const handleRemovedShow = useCallback(
+    (id: string) => {
+      setLibraryItems((prev) => {
+        const next = prev.filter((row) => row.id !== id);
+        if (countRemainingAttention(next) === 0) {
+          setShowUnmatchedOnly(false);
+        }
+        return next;
+      });
+    },
+    [countRemainingAttention]
+  );
+
+  const handleRemoveDuplicateRow = useCallback(
+    async (item: LibraryShow) => {
+      if (!currentUser || removingId) return;
+      setRemovingId(item.id);
+      setLibraryError(null);
+
+      try {
+        const { error: deleteError } = await supabase
+          .from("active_shows")
+          .delete()
+          .eq("user_id", currentUser.id)
+          .eq("id", item.id)
+          .eq("is_archived", true);
+
+        if (deleteError) {
+          throw new Error(
+            deleteError.message || "Failed to remove duplicate."
+          );
+        }
+
+        handleRemovedShow(item.id);
+      } catch (err: unknown) {
+        setLibraryError(
+          err instanceof Error ? err.message : "Failed to remove duplicate."
+        );
+      } finally {
+        setRemovingId(null);
+      }
+    },
+    [currentUser, removingId, handleRemovedShow]
   );
 
   const handleConfirmMatch = useCallback(
@@ -473,16 +546,7 @@ export default function Account() {
           const next = prev.map((row) =>
             row.id === item.id ? { ...row, metadata_needs_review: false } : row
           );
-          const remainingAttention = next.filter(
-            (row) =>
-              (hasMetadataColumn &&
-                row.total_episodes === null &&
-                Boolean(row.metadata_checked_at)) ||
-              (row.total_episodes !== null &&
-                row.total_episodes > 0 &&
-                Boolean(row.metadata_needs_review))
-          ).length;
-          if (remainingAttention === 0) {
+          if (countRemainingAttention(next) === 0) {
             setShowUnmatchedOnly(false);
           }
           return next;
@@ -495,133 +559,7 @@ export default function Account() {
         setConfirmingId(null);
       }
     },
-    [currentUser, confirmingId, hasMetadataColumn]
-  );
-
-  const startRenaming = useCallback((item: LibraryShow) => {
-    setRenamingId(item.id);
-    setRenameValue(item.show_name);
-    setRenameError(null);
-  }, []);
-
-  const cancelRenaming = useCallback(() => {
-    if (renameSaving) return;
-    setRenamingId(null);
-    setRenameValue("");
-    setRenameError(null);
-  }, [renameSaving]);
-
-  const handleSaveRename = useCallback(
-    async (item: LibraryShow) => {
-      if (!currentUser || renameSaving) return;
-      const trimmed = renameValue.trim();
-      if (!trimmed) {
-        setRenameError("Title cannot be empty.");
-        return;
-      }
-      if (trimmed === item.show_name.trim()) {
-        setRenamingId(null);
-        setRenameValue("");
-        setRenameError(null);
-        return;
-      }
-
-      setRenameSaving(true);
-      setRenameError(null);
-
-      try {
-        const targetNorm = normalizeTitle(trimmed);
-        let offset = 0;
-
-        while (true) {
-          const { data: existingRows, error: checkError } = await supabase
-            .from("active_shows")
-            .select("id, show_name, is_archived")
-            .eq("user_id", currentUser.id)
-            .order("id", { ascending: true })
-            .range(offset, offset + LIBRARY_PAGE_SIZE - 1);
-
-          if (checkError) {
-            throw new Error(
-              checkError.message || "Failed to check for duplicate titles."
-            );
-          }
-
-          const rows = existingRows || [];
-          const duplicate = rows.find(
-            (row) =>
-              row.id !== item.id &&
-              normalizeTitle(row.show_name) === targetNorm
-          );
-          if (duplicate) {
-            setRenameError(
-              `A title with this name already exists in your ${
-                duplicate.is_archived ? "Library" : "Currently Watching"
-              }.`
-            );
-            setRenameSaving(false);
-            return;
-          }
-
-          if (rows.length < LIBRARY_PAGE_SIZE) break;
-          offset += LIBRARY_PAGE_SIZE;
-        }
-
-        let updateRes = await supabase
-          .from("active_shows")
-          .update({ show_name: trimmed, metadata_checked_at: null })
-          .eq("user_id", currentUser.id)
-          .eq("id", item.id)
-          .eq("is_archived", true);
-
-        if (updateRes.error && isMissingMetadataColumnError(updateRes.error)) {
-          updateRes = await supabase
-            .from("active_shows")
-            .update({ show_name: trimmed })
-            .eq("user_id", currentUser.id)
-            .eq("id", item.id)
-            .eq("is_archived", true);
-        }
-
-        if (updateRes.error) {
-          throw new Error(
-            updateRes.error.message || "Failed to rename title."
-          );
-        }
-
-        setLibraryItems((prev) => {
-          const next = prev.map((row) =>
-            row.id === item.id
-              ? { ...row, show_name: trimmed, metadata_checked_at: null }
-              : row
-          );
-          const remainingAttention = next.filter(
-            (row) =>
-              (hasMetadataColumn &&
-                row.total_episodes === null &&
-                Boolean(row.metadata_checked_at)) ||
-              (row.total_episodes !== null &&
-                row.total_episodes > 0 &&
-                Boolean(row.metadata_needs_review))
-          ).length;
-          if (remainingAttention === 0) {
-            setShowUnmatchedOnly(false);
-          }
-          return next;
-        });
-
-        setRenamingId(null);
-        setRenameValue("");
-        setRenameError(null);
-      } catch (err: unknown) {
-        setRenameError(
-          err instanceof Error ? err.message : "Failed to rename title."
-        );
-      } finally {
-        setRenameSaving(false);
-      }
-    },
-    [currentUser, renameSaving, renameValue, hasMetadataColumn]
+    [currentUser, confirmingId, countRemainingAttention]
   );
 
   const handleUpdate = async (e: React.FormEvent) => {
@@ -1529,17 +1467,23 @@ export default function Account() {
                         <div className="flex items-center gap-2.5 min-w-0">
                           <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
                           <p className="text-xs font-medium text-amber-900">
-                            {unmatchedCount > 0 && needsReviewCount > 0
-                              ? `${unmatchedCount} unmatched · ${needsReviewCount} to confirm`
-                              : needsReviewCount > 0
-                                ? `${needsReviewCount} ${
-                                    needsReviewCount === 1
-                                      ? "title needs"
-                                      : "titles need"
-                                  } match confirmation`
-                                : `${unmatchedCount} ${
-                                    unmatchedCount === 1 ? "title" : "titles"
-                                  } couldn't auto-match episode counts`}
+                            {[
+                              duplicateCount > 0
+                                ? `${duplicateCount} ${
+                                    duplicateCount === 1
+                                      ? "duplicate"
+                                      : "duplicates"
+                                  }`
+                                : null,
+                              unmatchedCount > 0
+                                ? `${unmatchedCount} unmatched`
+                                : null,
+                              needsReviewCount > 0
+                                ? `${needsReviewCount} to confirm`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
                           </p>
                         </div>
                         <button
@@ -1551,11 +1495,19 @@ export default function Account() {
                         >
                           {effectiveAttentionOnly
                             ? "Show all"
-                            : unmatchedCount > 0 && needsReviewCount > 0
-                              ? "Show all needing attention"
-                              : needsReviewCount > 0
+                            : duplicateCount > 0 &&
+                                unmatchedCount === 0 &&
+                                needsReviewCount === 0
+                              ? "Show duplicates"
+                              : needsReviewCount > 0 &&
+                                  duplicateCount === 0 &&
+                                  unmatchedCount === 0
                                 ? "Show needs review"
-                                : "Show unmatched only"}
+                                : unmatchedCount > 0 &&
+                                    duplicateCount === 0 &&
+                                    needsReviewCount === 0
+                                  ? "Show unmatched only"
+                                  : "Show all needing attention"}
                         </button>
                       </div>
                     )}
@@ -1664,88 +1616,59 @@ export default function Account() {
                             </div>
                             <div className="divide-y divide-slate-100 border border-slate-100 rounded-2xl overflow-hidden bg-white">
                               {items.map((item) => {
+                                const isDuplicate = isRowDuplicate(item);
                                 const isPending =
+                                  !isDuplicate &&
                                   hasMetadataColumn &&
                                   item.total_episodes === null &&
                                   !item.metadata_checked_at;
                                 const isUnmatched = isRowUnmatched(item);
                                 const isNeedsReview = isRowNeedsReview(item);
                                 const isMatched =
+                                  !isDuplicate &&
                                   item.total_episodes !== null &&
                                   item.total_episodes > 0;
-                                const isRenaming =
-                                  isUnmatched && renamingId === item.id;
-
-                                if (isRenaming) {
-                                  return (
-                                    <div
-                                      key={item.id}
-                                      className="px-4 py-3 space-y-2 bg-amber-50/40"
-                                    >
-                                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                                        <input
-                                          type="text"
-                                          value={renameValue}
-                                          onChange={(e) =>
-                                            setRenameValue(e.target.value)
-                                          }
-                                          onKeyDown={(e) => {
-                                            if (e.key === "Enter") {
-                                              e.preventDefault();
-                                              handleSaveRename(item);
-                                            } else if (e.key === "Escape") {
-                                              e.preventDefault();
-                                              cancelRenaming();
-                                            }
-                                          }}
-                                          disabled={renameSaving}
-                                          autoFocus
-                                          aria-label="New title"
-                                          className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 disabled:opacity-60"
-                                        />
-                                        <div className="flex items-center gap-1.5 shrink-0">
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              handleSaveRename(item)
-                                            }
-                                            disabled={renameSaving}
-                                            className="px-3 py-1.5 bg-slate-900 text-white font-bold text-xs rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                          >
-                                            {renameSaving && (
-                                              <Loader2 className="w-3 h-3 animate-spin" />
-                                            )}
-                                            Save
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={cancelRenaming}
-                                            disabled={renameSaving}
-                                            className="px-3 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 transition-colors disabled:opacity-50 cursor-pointer"
-                                          >
-                                            Cancel
-                                          </button>
-                                        </div>
-                                      </div>
-                                      {renameError && (
-                                        <p className="text-xs font-medium text-red-600">
-                                          {renameError}
-                                        </p>
-                                      )}
-                                    </div>
-                                  );
-                                }
 
                                 return (
                                   <div
                                     key={item.id}
                                     className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
                                   >
-                                    <p className="text-sm font-bold text-slate-900 truncate min-w-0 flex-1">
-                                      {item.show_name}
-                                    </p>
+                                    <div className="min-w-0 flex-1">
+                                      <p className="text-sm font-bold text-slate-900 truncate">
+                                        {item.show_name}
+                                      </p>
+                                      {isDuplicate && (
+                                        <p className="text-xs font-medium text-red-600 truncate mt-0.5">
+                                          Duplicate of {item.duplicate_of}
+                                        </p>
+                                      )}
+                                    </div>
                                     <div className="shrink-0 flex items-center gap-2">
-                                      {item.media_format &&
+                                      {isDuplicate && (
+                                        <>
+                                          <span className="px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-xs font-bold text-red-700">
+                                            Duplicate
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              handleRemoveDuplicateRow(item)
+                                            }
+                                            disabled={removingId === item.id}
+                                            className="px-3 py-1 bg-red-600 text-white font-bold text-xs rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-1"
+                                          >
+                                            {removingId === item.id ? (
+                                              <Loader2 className="w-3 h-3 animate-spin" />
+                                            ) : (
+                                              <Trash2 className="w-3 h-3" />
+                                            )}
+                                            Remove
+                                          </button>
+                                        </>
+                                      )}
+                                      {!isDuplicate &&
+                                        item.media_format &&
                                         item.media_format.trim().length > 0 && (
                                           <span className="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-[11px] font-bold uppercase tracking-wide text-slate-500">
                                             {item.media_format}
@@ -1822,13 +1745,6 @@ export default function Account() {
                                           </span>
                                           <button
                                             type="button"
-                                            onClick={() => startRenaming(item)}
-                                            className="px-3 py-1 bg-white border border-slate-200 text-slate-700 font-bold text-xs rounded-lg hover:bg-slate-100 hover:border-slate-300 transition-colors cursor-pointer"
-                                          >
-                                            Rename
-                                          </button>
-                                          <button
-                                            type="button"
                                             onClick={() =>
                                               setMatchingShow(item)
                                             }
@@ -1876,6 +1792,7 @@ export default function Account() {
             userId={currentUser.id}
             onClose={() => setMatchingShow(null)}
             onMatched={handleMatchedShow}
+            onRemoved={handleRemovedShow}
           />
         </>
       )}
