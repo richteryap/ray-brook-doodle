@@ -24,7 +24,6 @@ import {
   X,
   ExternalLink,
   Info,
-  Pencil,
   Trash2,
 } from "lucide-react";
 import { useState, useEffect, useRef, useMemo, useCallback } from "react";
@@ -1775,17 +1774,6 @@ export default function Account() {
                                             Change
                                           </button>
                                         </>
-                                      )}
-                                      {isMatched && !isNeedsReview && (
-                                        <button
-                                          type="button"
-                                          onClick={() => setMatchingShow(item)}
-                                          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                                          title="Change AniList match"
-                                          aria-label="Change AniList match"
-                                        >
-                                          <Pencil className="w-3.5 h-3.5" />
-                                        </button>
                                       )}
                                       {isPending && (
                                         <>

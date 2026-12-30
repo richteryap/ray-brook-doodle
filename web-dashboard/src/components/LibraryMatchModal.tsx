@@ -1,7 +1,14 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Search, Loader2, AlertTriangle, Trash2 } from "lucide-react";
+import {
+  X,
+  Search,
+  Loader2,
+  AlertTriangle,
+  Trash2,
+  ArrowLeft,
+} from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import {
   searchAnimeTitlesWithStatus,
@@ -54,6 +61,9 @@ export default function LibraryMatchModal({
   const [hasSearched, setHasSearched] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
+  const [pendingMatch, setPendingMatch] = useState<AniListSearchMatch | null>(
+    null,
+  );
   const [removing, setRemoving] = useState(false);
   const [duplicateConflict, setDuplicateConflict] = useState<{
     existingTitle: string;
@@ -69,6 +79,7 @@ export default function LibraryMatchModal({
       setHasSearched(false);
       setSearchError(null);
       setSavingId(null);
+      setPendingMatch(null);
       setRemoving(false);
       setDuplicateConflict(null);
       setError(null);
@@ -324,37 +335,41 @@ export default function LibraryMatchModal({
         </div>
 
         {/* Search Input */}
-        <div className="px-6 pt-4 pb-3 border-b border-slate-100">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setDuplicateConflict(null);
-              }}
-              placeholder="Search AniList title..."
-              autoFocus
-              className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => {
-                  setQuery("");
+        {!pendingMatch && (
+          <div className="px-6 pt-4 pb-3 border-b border-slate-100">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPendingMatch(null);
                   setDuplicateConflict(null);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
+                placeholder="Search AniList title..."
+                autoFocus
+                className="w-full pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 font-medium focus:outline-none focus:border-slate-900 focus:ring-1 focus:ring-slate-900 transition-all"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery("");
+                    setPendingMatch(null);
+                    setDuplicateConflict(null);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
-        {/* Results Body */}
+        {/* Results / Confirm Body */}
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2.5">
           {duplicateConflict && (
             <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
@@ -392,103 +407,202 @@ export default function LibraryMatchModal({
             </div>
           )}
 
-          {searchError && (
-            <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs p-3 rounded-xl font-medium">
-              {searchError}
-            </div>
-          )}
-
-          {searching && (
-            <div className="space-y-2 animate-pulse">
-              {[0, 1, 2, 3].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-16 w-full rounded-xl bg-slate-100 border border-slate-100"
-                />
-              ))}
-            </div>
-          )}
-
-          {!searching && !searchError && hasSearched && results.length === 0 && (
-            <div className="py-10 text-center">
-              <p className="text-sm font-bold text-slate-900">
-                No matching anime found
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Try editing the search term to use the official English or
-                Romaji title.
-              </p>
-            </div>
-          )}
-
-          {!searching &&
-            results.map((match) => {
-              const hasEpisodes =
-                typeof match.episodes === "number" && match.episodes > 0;
-              const isSaving = savingId === match.id;
-              const metaParts = [match.format, match.seasonYear]
+          {pendingMatch ? (
+            (() => {
+              const metaParts = [pendingMatch.format, pendingMatch.seasonYear]
                 .filter(Boolean)
                 .join(" · ");
               const showRomaji =
-                match.romajiTitle &&
-                match.romajiTitle.toLowerCase() !== match.title.toLowerCase();
+                pendingMatch.romajiTitle &&
+                pendingMatch.romajiTitle.toLowerCase() !==
+                  pendingMatch.title.toLowerCase();
+              const isRenaming =
+                pendingMatch.title.trim() !== item.show_name.trim();
 
               return (
-                <button
-                  key={match.id}
-                  type="button"
-                  disabled={!hasEpisodes || savingId !== null || removing}
-                  onClick={() => handleSelectMatch(match)}
-                  className={`w-full text-left px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
-                    hasEpisodes
-                      ? "bg-white border-slate-200 hover:border-slate-900 hover:bg-slate-50 cursor-pointer"
-                      : "bg-slate-50 border-slate-100 opacity-60 cursor-not-allowed"
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-slate-900 truncate">
-                      {match.title}
-                    </p>
-                    {showRomaji && (
-                      <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {match.romajiTitle}
+                <div className="space-y-3 py-1">
+                  <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-bold text-slate-900">
+                        {pendingMatch.title}
                       </p>
-                    )}
-                    {metaParts && (
-                      <p className="text-[11px] font-medium text-slate-400 mt-0.5">
-                        {metaParts}
-                      </p>
-                    )}
+                      {showRomaji && (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {pendingMatch.romajiTitle}
+                        </p>
+                      )}
+                      {metaParts && (
+                        <p className="text-[11px] font-medium text-slate-400 mt-1">
+                          {metaParts}
+                        </p>
+                      )}
+                    </div>
+                    <span className="shrink-0 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-bold text-slate-700">
+                      {pendingMatch.episodes}{" "}
+                      {pendingMatch.episodes === 1 ? "ep" : "eps"}
+                    </span>
                   </div>
 
-                  <div className="shrink-0 flex items-center gap-2">
-                    {isSaving ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-slate-900" />
-                    ) : hasEpisodes ? (
-                      <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
-                        {match.episodes} {match.episodes === 1 ? "ep" : "eps"}
+                  {isRenaming ? (
+                    <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900">
+                      <p className="font-bold mb-0.5">
+                        Confirm title update
+                      </p>
+                      <p className="leading-relaxed">
+                        Renaming{" "}
+                        <span className="font-bold">&quot;{item.show_name}&quot;</span>{" "}
+                        →{" "}
+                        <span className="font-bold">&quot;{pendingMatch.title}&quot;</span>.
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500 px-1">
+                      Save this AniList match and episode count for{" "}
+                      <span className="font-bold text-slate-700">
+                        {item.show_name}
                       </span>
-                    ) : (
-                      <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500">
-                        Episodes unknown
-                      </span>
-                    )}
-                  </div>
-                </button>
+                      ?
+                    </p>
+                  )}
+                </div>
               );
-            })}
+            })()
+          ) : (
+            <>
+              {searchError && (
+                <div className="bg-amber-50 border border-amber-200 text-amber-900 text-xs p-3 rounded-xl font-medium">
+                  {searchError}
+                </div>
+              )}
+
+              {searching && (
+                <div className="space-y-2 animate-pulse">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-16 w-full rounded-xl bg-slate-100 border border-slate-100"
+                    />
+                  ))}
+                </div>
+              )}
+
+              {!searching &&
+                !searchError &&
+                hasSearched &&
+                results.length === 0 && (
+                  <div className="py-10 text-center">
+                    <p className="text-sm font-bold text-slate-900">
+                      No matching anime found
+                    </p>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Try editing the search term to use the official English or
+                      Romaji title.
+                    </p>
+                  </div>
+                )}
+
+              {!searching &&
+                results.map((match) => {
+                  const hasEpisodes =
+                    typeof match.episodes === "number" && match.episodes > 0;
+                  const metaParts = [match.format, match.seasonYear]
+                    .filter(Boolean)
+                    .join(" · ");
+                  const showRomaji =
+                    match.romajiTitle &&
+                    match.romajiTitle.toLowerCase() !==
+                      match.title.toLowerCase();
+
+                  return (
+                    <button
+                      key={match.id}
+                      type="button"
+                      disabled={!hasEpisodes || savingId !== null || removing}
+                      onClick={() => {
+                        setPendingMatch(match);
+                        setDuplicateConflict(null);
+                        setError(null);
+                      }}
+                      className={`w-full text-left px-4 py-3 rounded-2xl border flex items-center justify-between gap-3 transition-colors ${
+                        hasEpisodes
+                          ? "bg-white border-slate-200 hover:border-slate-900 hover:bg-slate-50 cursor-pointer"
+                          : "bg-slate-50 border-slate-100 opacity-60 cursor-not-allowed"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-bold text-slate-900 truncate">
+                          {match.title}
+                        </p>
+                        {showRomaji && (
+                          <p className="text-xs text-slate-500 truncate mt-0.5">
+                            {match.romajiTitle}
+                          </p>
+                        )}
+                        {metaParts && (
+                          <p className="text-[11px] font-medium text-slate-400 mt-0.5">
+                            {metaParts}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-2">
+                        {hasEpisodes ? (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-xs font-bold text-slate-700">
+                            {match.episodes}{" "}
+                            {match.episodes === 1 ? "ep" : "eps"}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500">
+                            Episodes unknown
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+            </>
+          )}
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={savingId !== null || removing}
-            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-40 cursor-pointer"
-          >
-            Cancel
-          </button>
+        <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-2">
+          {pendingMatch ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingMatch(null);
+                  setError(null);
+                  setDuplicateConflict(null);
+                }}
+                disabled={savingId !== null || removing}
+                className="mr-auto px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-40 cursor-pointer flex items-center gap-1.5"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectMatch(pendingMatch)}
+                disabled={savingId !== null || removing}
+                className="px-4 py-2 bg-slate-900 text-white font-bold text-sm rounded-xl hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer flex items-center gap-2"
+              >
+                {savingId !== null && (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                )}
+                Confirm Match
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={savingId !== null || removing}
+              className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold text-sm rounded-xl hover:bg-slate-50 transition-colors disabled:opacity-40 cursor-pointer"
+            >
+              Cancel
+            </button>
+          )}
         </div>
       </div>
     </div>
