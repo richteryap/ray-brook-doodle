@@ -356,10 +356,11 @@ export default function HowToUseGuide({
             <div>
               <p className="text-sm font-bold text-slate-900">Library</p>
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
-                Alphabetical cloud archive with media format tags, bulk
-                CSV/paste import with background AniList enrichment, manual
-                Match/Re-match (updating to canonical AniList titles),
-                TV-default tie confirmation, and 1-click duplicate removal.
+                Alphabetical cloud archive with media format tags, media-type
+                filters (All, Series, Movies, OVAs), bulk CSV/paste import with
+                background AniList enrichment, manual Match/Re-match (updating
+                to canonical AniList titles), TV-default tie confirmation, and
+                1-click duplicate removal.
               </p>
             </div>
           </div>

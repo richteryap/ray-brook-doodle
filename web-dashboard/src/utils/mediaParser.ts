@@ -45,6 +45,34 @@ export function normalizeTitle(title: string | null | undefined): string {
  * Extracts show title and episode number from raw scraped text.
  * Handles patterns such as "Frieren: Beyond Journey's End Episode 28" or fallback to full title.
  */
+export type LibraryMediaFilter = "all" | "series" | "movies" | "ovas";
+
+/**
+ * Matches a persisted or AniList media format against the Library filter tabs.
+ * Groups TV, TV Short, and ONA under "series".
+ */
+export function matchesLibraryMediaFilter(
+  format: string | null | undefined,
+  filter: LibraryMediaFilter
+): boolean {
+  if (filter === "all") return true;
+  const norm = (format || "").trim().toLowerCase();
+  if (!norm) return false;
+  switch (filter) {
+    case "series":
+      return (
+        norm === "tv" ||
+        norm === "tv short" ||
+        norm === "tv_short" ||
+        norm === "ona"
+      );
+    case "movies":
+      return norm === "movie";
+    case "ovas":
+      return norm === "ova";
+  }
+}
+
 export function parseMediaTitle(rawTitle: string): ParsedMedia {
   const cleaned = rawTitle
     .replace(/"/g, '')

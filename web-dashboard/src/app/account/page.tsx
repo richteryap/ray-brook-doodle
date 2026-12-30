@@ -33,7 +33,11 @@ import Link from "next/link";
 import { type User as SupabaseUser } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { sanitizeCsvField } from "@/utils/csv";
-import { normalizeTitle } from "@/utils/mediaParser";
+import {
+  normalizeTitle,
+  matchesLibraryMediaFilter,
+  type LibraryMediaFilter,
+} from "@/utils/mediaParser";
 import HowToUseGuide from "@/components/HowToUseGuide";
 import LibraryImportModal from "@/components/LibraryImportModal";
 import LibraryMatchModal from "@/components/LibraryMatchModal";
@@ -61,6 +65,13 @@ interface LibraryShow {
 
 const LOGS_PAGE_SIZE = 25;
 const LIBRARY_PAGE_SIZE = 1000;
+
+const LIBRARY_MEDIA_FILTERS: { value: LibraryMediaFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "series", label: "Series" },
+  { value: "movies", label: "Movies" },
+  { value: "ovas", label: "OVAs" },
+];
 
 function isMissingMetadataColumnError(
   err: { code?: string | null; message?: string | null } | null | undefined,
@@ -115,6 +126,8 @@ export default function Account() {
   const [libraryLoading, setLibraryLoading] = useState(false);
   const [libraryError, setLibraryError] = useState<string | null>(null);
   const [librarySearch, setLibrarySearch] = useState("");
+  const [libraryMediaFilter, setLibraryMediaFilter] =
+    useState<LibraryMediaFilter>("all");
   const [hasMetadataColumn, setHasMetadataColumn] = useState(true);
   const [showUnmatchedOnly, setShowUnmatchedOnly] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -378,6 +391,9 @@ export default function Account() {
       ) {
         return false;
       }
+      if (!matchesLibraryMediaFilter(item.media_format, libraryMediaFilter)) {
+        return false;
+      }
       if (query && !normalizeTitle(item.show_name).includes(query)) {
         return false;
       }
@@ -411,11 +427,22 @@ export default function Account() {
   }, [
     libraryItems,
     librarySearch,
+    libraryMediaFilter,
     effectiveAttentionOnly,
     isRowDuplicate,
     isRowUnmatched,
     isRowNeedsReview,
   ]);
+
+  const filteredLibraryCount = useMemo(
+    () => groupedLibrary.reduce((sum, [, items]) => sum + items.length, 0),
+    [groupedLibrary]
+  );
+
+  const hasLibraryFilter =
+    Boolean(librarySearch.trim()) ||
+    libraryMediaFilter !== "all" ||
+    effectiveAttentionOnly;
 
   const handleImportComplete = useCallback(
     (summary: {
@@ -1488,9 +1515,12 @@ export default function Account() {
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            setShowUnmatchedOnly((prev) => !prev)
-                          }
+                          onClick={() => {
+                            if (!showUnmatchedOnly) {
+                              setLibraryMediaFilter("all");
+                            }
+                            setShowUnmatchedOnly((prev) => !prev);
+                          }}
                           className="self-start sm:self-center shrink-0 px-3 py-1.5 bg-white border border-amber-300 text-amber-800 font-bold text-xs rounded-lg hover:bg-amber-100/60 transition-colors cursor-pointer"
                         >
                           {effectiveAttentionOnly
@@ -1538,7 +1568,9 @@ export default function Account() {
                       <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
                         {libraryLoaded && !libraryLoading && (
                           <span className="text-xs font-bold text-slate-500 px-2">
-                            {libraryItems.length} completed series
+                            {hasLibraryFilter
+                              ? `${filteredLibraryCount} of ${libraryItems.length}`
+                              : `${libraryItems.length} completed series`}
                           </span>
                         )}
                         <button
@@ -1558,6 +1590,27 @@ export default function Account() {
                           />
                         </button>
                       </div>
+                    </div>
+
+                    {/* Media Type Filter Pills */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {LIBRARY_MEDIA_FILTERS.map((option) => {
+                        const isActive = libraryMediaFilter === option.value;
+                        return (
+                          <button
+                            key={option.value}
+                            type="button"
+                            onClick={() => setLibraryMediaFilter(option.value)}
+                            className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                              isActive
+                                ? "bg-slate-900 text-white border-slate-900"
+                                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                            }`}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {libraryError && (
@@ -1593,10 +1646,22 @@ export default function Account() {
                           {libraryItems.length === 0
                             ? "Completed and archived series will appear here in alphabetical order."
                             : effectiveAttentionOnly
-                              ? librarySearch
+                              ? librarySearch.trim()
                                 ? `No titles needing attention match "${librarySearch}".`
                                 : "All titles are matched and confirmed."
-                              : `No library titles match "${librarySearch}".`}
+                              : libraryMediaFilter !== "all"
+                                ? librarySearch.trim()
+                                  ? `No ${
+                                      LIBRARY_MEDIA_FILTERS.find(
+                                        (f) => f.value === libraryMediaFilter
+                                      )?.label
+                                    } match "${librarySearch}".`
+                                  : `No ${
+                                      LIBRARY_MEDIA_FILTERS.find(
+                                        (f) => f.value === libraryMediaFilter
+                                      )?.label
+                                    } in your library.`
+                                : `No library titles match "${librarySearch}".`}
                         </p>
                       </div>
                     )}

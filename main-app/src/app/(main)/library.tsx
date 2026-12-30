@@ -34,6 +34,37 @@ interface LibraryItem {
   type?: string;
 }
 
+type LibraryMediaFilter = "all" | "series" | "movies" | "ovas";
+
+const LIBRARY_MEDIA_FILTERS: { value: LibraryMediaFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "series", label: "Series" },
+  { value: "movies", label: "Movies" },
+  { value: "ovas", label: "OVAs" },
+];
+
+function matchesMediaFilter(
+  type: string | undefined,
+  filter: LibraryMediaFilter
+): boolean {
+  if (filter === "all") return true;
+  const norm = (type || "").trim().toLowerCase();
+  if (!norm) return false;
+  switch (filter) {
+    case "series":
+      return (
+        norm === "tv" ||
+        norm === "tv short" ||
+        norm === "tv_short" ||
+        norm === "ona"
+      );
+    case "movies":
+      return norm === "movie";
+    case "ovas":
+      return norm === "ova";
+  }
+}
+
 interface UndoToastState {
   visible: boolean;
   showId: string;
@@ -69,6 +100,7 @@ export default function LibraryScreen() {
   };
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [mediaFilter, setMediaFilter] = useState<LibraryMediaFilter>("all");
   const [items, setItems] = useState<LibraryItem[]>([]);
 
   // Selection mode for unarchiving
@@ -125,8 +157,10 @@ export default function LibraryScreen() {
   }, []);
 
   const groupedData = useMemo(() => {
-    const filtered = items.filter((item) =>
-      normalizeTitle(item.title).includes(normalizeTitle(searchQuery))
+    const filtered = items.filter(
+      (item) =>
+        normalizeTitle(item.title).includes(normalizeTitle(searchQuery)) &&
+        matchesMediaFilter(item.type, mediaFilter)
     );
 
     const sorted = [...filtered].sort((a, b) => a.title.localeCompare(b.title));
@@ -145,7 +179,7 @@ export default function LibraryScreen() {
     }, []);
 
     return grouped;
-  }, [items, searchQuery]);
+  }, [items, searchQuery, mediaFilter]);
 
   // Selection handlers
   const handleLongPress = (id: string) => {
@@ -473,6 +507,34 @@ export default function LibraryScreen() {
                   </TouchableOpacity>
                 )}
               </View>
+
+              <View className="flex-row items-center gap-x-2 mb-2">
+                {LIBRARY_MEDIA_FILTERS.map((option) => {
+                  const isActive = mediaFilter === option.value;
+                  return (
+                    <TouchableOpacity
+                      key={option.value}
+                      activeOpacity={0.7}
+                      onPress={() => setMediaFilter(option.value)}
+                      className={`px-3 py-1.5 rounded-full ${
+                        isActive
+                          ? "bg-slate-900 dark:bg-white"
+                          : "bg-white dark:bg-slate-800 shadow-sm"
+                      }`}
+                    >
+                      <Text
+                        className={`text-xs font-bold ${
+                          isActive
+                            ? "text-white dark:text-slate-900"
+                            : "text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {option.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
           }
           ListEmptyComponent={
@@ -485,32 +547,42 @@ export default function LibraryScreen() {
                   />
                 ))}
               </View>
-            ) : (
-              <View className="items-center justify-center pt-16 pb-8 px-4">
-                <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4">
-                  <Feather name={searchQuery ? "search" : "book"} size={32} color={iconMuted} />
+            ) : (() => {
+              const hasActiveFilter =
+                Boolean(searchQuery.trim()) || mediaFilter !== "all";
+              const activeFilterLabel =
+                LIBRARY_MEDIA_FILTERS.find((f) => f.value === mediaFilter)?.label || "";
+              return (
+                <View className="items-center justify-center pt-16 pb-8 px-4">
+                  <View className="w-20 h-20 rounded-full bg-slate-200/50 dark:bg-slate-800 items-center justify-center mb-4">
+                    <Feather name={hasActiveFilter ? "search" : "book"} size={32} color={iconMuted} />
+                  </View>
+                  <Text className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-2 text-center">
+                    {hasActiveFilter ? "No results found" : "Library is Empty"}
+                  </Text>
+                  <Text className="text-sm text-slate-500 dark:text-slate-400 text-center mb-5">
+                    {searchQuery.trim()
+                      ? mediaFilter !== "all"
+                        ? `No ${activeFilterLabel} match "${searchQuery}".`
+                        : `We couldn't find any series matching "${searchQuery}".`
+                      : mediaFilter !== "all"
+                        ? `No ${activeFilterLabel} found in your library.`
+                        : "Completed series and stored shows will appear here."}
+                  </Text>
+                  {!hasActiveFilter && (
+                    <TouchableOpacity
+                      onPress={openAddTitleModal}
+                      className="px-4 py-2.5 rounded-xl bg-teal-500 flex-row items-center shadow-sm"
+                    >
+                      <Feather name="plus" size={16} color="#ffffff" />
+                      <Text className="text-sm font-bold text-white ml-1.5">
+                        Add First Series
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
-                <Text className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-2 text-center">
-                  {searchQuery ? "No results found" : "Library is Empty"}
-                </Text>
-                <Text className="text-sm text-slate-500 dark:text-slate-400 text-center mb-5">
-                  {searchQuery
-                    ? `We couldn't find any series matching "${searchQuery}".`
-                    : "Completed series and stored shows will appear here."}
-                </Text>
-                {!searchQuery && (
-                  <TouchableOpacity
-                    onPress={openAddTitleModal}
-                    className="px-4 py-2.5 rounded-xl bg-teal-500 flex-row items-center shadow-sm"
-                  >
-                    <Feather name="plus" size={16} color="#ffffff" />
-                    <Text className="text-sm font-bold text-white ml-1.5">
-                      Add First Series
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )
+              );
+            })()
           }
           renderSectionHeader={({ section: { title } }) => (
             <View className="bg-slate-100 dark:bg-slate-900 pt-3 pb-1.5">

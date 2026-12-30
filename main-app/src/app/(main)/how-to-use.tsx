@@ -314,7 +314,7 @@ export default function HowToUseScreen() {
                   Library
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Alphabetical cloud archive of completed shows with media format badges, direct adding of finished anime, pull-to-refresh sync, and long-press multi-select to Unarchive back to Currently Watching.
+                  Alphabetical cloud archive of completed shows with media format badges, media-type filters (All, Series, Movies, OVAs), direct adding of finished anime, pull-to-refresh sync, and long-press multi-select to Unarchive back to Currently Watching.
                 </Text>
               </View>
             </View>

@@ -34,12 +34,12 @@ ray-brook/
 ### 1. Mobile App (`/main-app`)
 
 - Built with **React Native**, **Expo Router**, and **NativeWind (Tailwind CSS)**.
-- Real-time synchronization and offline-first storage powered by **Supabase** and **AsyncStorage**, including a durable FIFO offline queue for archiving, unarchiving, and dropping shows.
+- Real-time synchronization and offline-first storage powered by **Supabase** and **AsyncStorage**, including instant offline cold start (skips network auth lock when offline with a cached session) and a durable FIFO offline queue for archiving, unarchiving, and dropping shows.
 - **Dashboard Weekly Release Schedule**: Day-cycled broadcast times from AniList with batched caching and `Season Ended` status for recently concluded airing series.
 - **Android Home-Screen Widgets**: Flat, cardless `2×2` (Today / Up Next) and resizable `4×4` (4-day calendar & `Other Active`) native widgets built with `expo-widgets` and `@expo/ui`, featuring automatic background refresh (`expo-background-task`), tap-to-open (`raybrook://`), and privacy wipe on logout. *(Requires a built APK — not supported in Expo Go.)*
 - **Manual Logging & Title Tracking**: Instant 1-tap episode increment (+1) and "+ Add Title" manual series tracking (with debounced AniList search & airing status gating), complete with editable timestamps and 5-second undo rollback.
 - **Anime Details & 5-Week Cache**: On-demand AniList GraphQL metadata (English, Romaji, and Native titles, format type, premiered season, synopsis, status, studio, genres, broadcast schedule) with a rolling 5-week offline cache.
-- **Watchlist & Library Management**: Real-time title search filtering, persisted media format tags (TV, Movie, Ona, Ova) from Supabase with local cache fallback (no client-side AniList format floods), surfaced AniList search errors (`429`/offline) in Add Title modals, bulk-drop, archive-to-Library for completed shows, direct Library archiving (`FINISHED` titles), safe **Unarchive** back to Currently Watching, and separate **Export Library** & **Export Logs** CSV downloads.
+- **Watchlist & Library Management**: Real-time title search filtering, **media-type filter pills (`All`, `Series` [TV/ONA], `Movies`, `OVAs`)**, persisted media format tags (TV, Movie, Ona, Ova) from Supabase with local cache fallback (no client-side AniList format floods), surfaced AniList search errors (`429`/offline) in Add Title modals, bulk-drop, archive-to-Library for completed shows, direct Library archiving (`FINISHED` titles), safe **Unarchive** back to Currently Watching, and separate **Export Library** & **Export Logs** CSV downloads.
 - **Chronological Logs**: Audit trail displaying the 100 latest watched episodes with exact device/server timestamps.
 
 ### 2. Web Dashboard (`/web-dashboard`)
@@ -47,7 +47,7 @@ ray-brook/
 - Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
 - Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and live Supabase Realtime subscriptions.
 - Real-time title search filtering and automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
-- Account management center featuring **`User Settings`**, **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside secure API key reveal/rotation, **Bulk Library Import** (CSV/paste with UTF-8/Windows-1252/UTF-16 decoding & duplicate dry-run), **Manual AniList Match / Re-match** (canonicalizes Library titles to AniList's `title.english || title.romaji` and offers 1-click removal on duplicate collisions), **TV-default tie confirmation** (`Confirm` / `Change`), flagged duplicate removal, and separate sanitized **Export Library** & **Export Logs** CSV downloads (plus split-screen auth with a built-in setup guide).
+- Account management center featuring **`User Settings`**, **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside **media-type filter pills (`All`, `Series` [TV/ONA], `Movies`, `OVAs`)**, secure API key reveal/rotation, **Bulk Library Import** (CSV/paste with UTF-8/Windows-1252/UTF-16 decoding & duplicate dry-run), **Manual AniList Match / Re-match** (canonicalizes Library titles to AniList's `title.english || title.romaji` and offers 1-click removal on duplicate collisions), **TV-default tie confirmation** (`Confirm` / `Change`), flagged duplicate removal, and separate sanitized **Export Library** & **Export Logs** CSV downloads (plus split-screen auth with a built-in setup guide).
 
 ### 3. Browser Extension (`/browser-extension`)
 

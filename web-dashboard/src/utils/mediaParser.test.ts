@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { parseMediaTitle, normalizeTitle, normalizeSeason } from './mediaParser';
+import {
+  parseMediaTitle,
+  normalizeTitle,
+  normalizeSeason,
+  matchesLibraryMediaFilter,
+} from './mediaParser';
 
 describe('parseMediaTitle', () => {
   it('parses anime title and episode number correctly', () => {
@@ -78,5 +83,35 @@ describe('normalizeSeason', () => {
     expect(normalizeSeason("2nd season")).toBe("season 2");
     expect(normalizeSeason("3rd season")).toBe("season 3");
     expect(normalizeSeason("4th season")).toBe("season 4");
+  });
+});
+
+describe('matchesLibraryMediaFilter', () => {
+  it('matches everything for "all" including missing or ungrouped formats', () => {
+    expect(matchesLibraryMediaFilter(null, 'all')).toBe(true);
+    expect(matchesLibraryMediaFilter('', 'all')).toBe(true);
+    expect(matchesLibraryMediaFilter('Special', 'all')).toBe(true);
+    expect(matchesLibraryMediaFilter('Music', 'all')).toBe(true);
+  });
+
+  it('groups TV, TV Short, and ONA under "series"', () => {
+    expect(matchesLibraryMediaFilter('TV', 'series')).toBe(true);
+    expect(matchesLibraryMediaFilter('TV Short', 'series')).toBe(true);
+    expect(matchesLibraryMediaFilter('TV_SHORT', 'series')).toBe(true);
+    expect(matchesLibraryMediaFilter('Ona', 'series')).toBe(true);
+    expect(matchesLibraryMediaFilter('ONA', 'series')).toBe(true);
+    expect(matchesLibraryMediaFilter('Movie', 'series')).toBe(false);
+    expect(matchesLibraryMediaFilter('Ova', 'series')).toBe(false);
+    expect(matchesLibraryMediaFilter('Special', 'series')).toBe(false);
+    expect(matchesLibraryMediaFilter(null, 'series')).toBe(false);
+  });
+
+  it('matches movies and ovas case-insensitively', () => {
+    expect(matchesLibraryMediaFilter('Movie', 'movies')).toBe(true);
+    expect(matchesLibraryMediaFilter('MOVIE', 'movies')).toBe(true);
+    expect(matchesLibraryMediaFilter('TV', 'movies')).toBe(false);
+    expect(matchesLibraryMediaFilter('Ova', 'ovas')).toBe(true);
+    expect(matchesLibraryMediaFilter('OVA', 'ovas')).toBe(true);
+    expect(matchesLibraryMediaFilter('Ona', 'ovas')).toBe(false);
   });
 });
