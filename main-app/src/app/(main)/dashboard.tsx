@@ -1,5 +1,6 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import NetInfo from "@react-native-community/netinfo";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useColorScheme } from "nativewind";
 import { useCallback, useEffect, useState } from "react";
@@ -62,6 +63,11 @@ export default function DashboardScreen() {
         if (cachedUsername) {
           setUsername(cachedUsername);
           setIsAuthVerified(true);
+
+          const net = await NetInfo.fetch();
+          if (!net.isConnected || net.isInternetReachable === false) {
+            return;
+          }
         }
 
         const {
