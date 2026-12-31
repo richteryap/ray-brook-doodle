@@ -251,7 +251,7 @@ export default function HowToUseScreen() {
                   Public Watchlist (No Login Required)
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Share your 8-digit Public UID with friends. Anyone can visit <Text className="font-mono text-slate-700 dark:text-slate-200">raybrook.vercel.app/u/&lt;uid&gt;</Text> to see your live watchlist without an account or login.
+                  Share your 8-digit Public UID with friends. Anyone can visit <Text className="font-mono text-slate-700 dark:text-slate-200">raybrook.vercel.app/u/&lt;uid&gt;</Text> to see your Currently Watching watchlist without an account or login — your archived Library stays private.
                 </Text>
               </View>
             </View>
@@ -356,7 +356,7 @@ export default function HowToUseScreen() {
                   Data Ownership & Security
                 </Text>
                 <Text className="text-xs leading-4 text-slate-500 dark:text-slate-400 mt-0.5">
-                  Use separate Export Library and Export Logs CSV downloads anytime from Account (or Bulk Library Import on the Web Dashboard), and instantly regenerate your secret API key if compromised.
+                  Your session and API key are stored in OS-encrypted local storage (SecureStore). Use separate formula-sanitized Export Library and Export Logs CSV downloads anytime from Account (or Bulk Library Import on the Web Dashboard), and instantly regenerate your secret API key if compromised.
                 </Text>
               </View>
             </View>

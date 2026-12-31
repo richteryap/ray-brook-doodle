@@ -48,7 +48,7 @@ const COMPACT_STEPS = [
     number: "4",
     title: "Share Your 8-Digit UID",
     description:
-      "Anyone can view your live Weekly Release watchlist at /u/<uid> with zero login required.",
+      "Anyone can view your Currently Watching watchlist at /u/<uid> with zero login required.",
     icon: Share2,
   },
 ];
@@ -247,8 +247,9 @@ export default function HowToUseGuide({
               </p>
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
                 While streaming on a supported page, open the extension and
-                click &ldquo;Log Episode&rdquo;. Title, episode, and total
-                episodes via AniList are synced directly to your cloud.
+                click &ldquo;Log Episode&rdquo;. It only inspects the active tab
+                on click—title, episode, and total episodes via AniList are
+                synced directly to your cloud.
               </p>
             </div>
           </div>
@@ -334,7 +335,8 @@ export default function HowToUseGuide({
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
                 Share your 8-digit Public UID with friends. Anyone can visit{" "}
                 <code className="font-mono text-slate-800">/u/&lt;uid&gt;</code>{" "}
-                to see your live watchlist without an account.
+                to see your Currently Watching watchlist (with manual Refresh)
+                without an account — your archived Library stays private.
               </p>
             </div>
           </div>
@@ -392,9 +394,10 @@ export default function HowToUseGuide({
                 Data Ownership &amp; Key Rotation
               </p>
               <p className="text-xs leading-relaxed text-slate-600 mt-0.5">
-                Use separate Export Library and Export Logs CSV downloads or
-                Import Data anytime from User Settings, and instantly regenerate
-                your secret API key if it is ever compromised.
+                Use separate formula-sanitized Export Library and Export Logs
+                CSV downloads or Import Data (up to 2 MB / 2,500 rows) anytime
+                from User Settings, and instantly regenerate your secret API key
+                if it is ever compromised.
               </p>
             </div>
           </div>
