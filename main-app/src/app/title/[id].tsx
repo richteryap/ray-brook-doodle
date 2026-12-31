@@ -14,9 +14,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadingSpinner, SpinningSyncIcon } from "../../components/LoadingSpinner";
 import { AniListMediaData, getTitleDetails, normalizeTitle } from "../../lib/anilist";
 import { useSync } from "../../lib/SyncContext";
+import { useAuthGuard } from "../../lib/useAuthGuard";
 
 export default function TitleDetailsScreen() {
   const router = useRouter();
+  const { isAllowed } = useAuthGuard();
   const { id, title: paramTitle } = useLocalSearchParams<{ id: string; title?: string }>();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
@@ -79,8 +81,9 @@ export default function TitleDetailsScreen() {
   );
 
   useEffect(() => {
+    if (!isAllowed) return;
     loadDetails();
-  }, [loadDetails]);
+  }, [isAllowed, loadDetails]);
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -89,6 +92,14 @@ export default function TitleDetailsScreen() {
       router.replace("/dashboard");
     }
   };
+
+  if (!isAllowed) {
+    return (
+      <SafeAreaView className="flex-1 items-center justify-center bg-slate-100 dark:bg-slate-900">
+        <LoadingSpinner size="lg" color={primaryColor} variant="dots" />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">

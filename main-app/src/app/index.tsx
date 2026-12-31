@@ -6,11 +6,13 @@ import { useEffect } from "react";
 import { Image, View } from "react-native";
 import { LoadingSpinner } from "../components/LoadingSpinner";
 import { hasOfflineAuth, supabase } from "../lib/supabase";
+import { useSync } from "../lib/SyncContext";
 
 const AUTH_CHECK_TIMEOUT_MS = 3000;
 
 export default function Index() {
   const router = useRouter();
+  const { clearData } = useSync();
   const { colorScheme } = useColorScheme();
   const isDark = colorScheme === "dark";
 
@@ -72,14 +74,16 @@ export default function Index() {
         if (session?.user || (await hasOfflineAuth(error))) {
           router.replace("/dashboard");
         } else {
-          router.replace("/login");
+          await clearData();
+          if (isMounted) router.replace("/login");
         }
       } catch (err) {
         if (!isMounted) return;
-        if (cachedUsername || (await hasOfflineAuth(err))) {
+        if (await hasOfflineAuth(err)) {
           router.replace("/dashboard");
         } else {
-          router.replace("/login");
+          await clearData();
+          if (isMounted) router.replace("/login");
         }
       } finally {
         if (timeoutId) {
@@ -98,7 +102,7 @@ export default function Index() {
         timeoutId = null;
       }
     };
-  }, [router]);
+  }, [router, clearData]);
 
   return (
     <View className="flex-1 items-center justify-center bg-slate-100 dark:bg-slate-900">

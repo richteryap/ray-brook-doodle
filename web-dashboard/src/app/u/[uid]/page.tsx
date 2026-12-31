@@ -7,9 +7,13 @@ interface Props {
   params: Promise<{ uid: string }>;
 }
 
+interface PublicWatchlistRpcPayload {
+  display_name?: string | null;
+  shows?: Show[] | null;
+}
+
 interface PublicWatchlistResult {
   status: "ok" | "invalid" | "not_found";
-  userId: string | null;
   displayName: string;
   shows: Show[];
   errorMessage?: string;
@@ -21,62 +25,50 @@ const getPublicWatchlistData = cache(
     if (!/^\d+$/.test(trimmed)) {
       return {
         status: "invalid",
-        userId: null,
         displayName: "",
         shows: [],
       };
     }
 
     const numUid = parseInt(trimmed, 10);
-    if (!Number.isSafeInteger(numUid)) {
+    if (!Number.isSafeInteger(numUid) || numUid <= 0) {
       return {
         status: "invalid",
-        userId: null,
         displayName: "",
         shows: [],
       };
     }
 
-    const { data: profileData, error: profileErr } = await supabase.rpc(
-      "get_public_profile",
-      { p_uid: numUid },
-    );
+    const { data, error } = await supabase.rpc("get_public_watchlist", {
+      p_uid: numUid,
+    });
 
-    if (profileErr) {
+    if (error) {
       return {
         status: "not_found",
-        userId: null,
         displayName: "",
         shows: [],
-        errorMessage: profileErr.message || "Failed to load profile.",
+        errorMessage:
+          "Unable to load watchlist right now. Please try again later.",
       };
     }
 
-    if (!profileData || profileData.length === 0) {
+    if (!data) {
       return {
         status: "not_found",
-        userId: null,
         displayName: "",
         shows: [],
       };
     }
 
-    const profile = profileData[0];
-    const userId = String(profile.user_id);
-    const displayName = profile.display_name || `User ${trimmed}`;
-
-    const { data: showsData } = await supabase
-      .from("active_shows")
-      .select("id, show_name, latest_episode, total_episodes, updated_at")
-      .eq("user_id", userId)
-      .eq("is_archived", false)
-      .order("updated_at", { ascending: false });
+    const payload = data as PublicWatchlistRpcPayload;
+    const displayName = payload.display_name?.trim() || `User ${trimmed}`;
+    const shows = Array.isArray(payload.shows) ? payload.shows : [];
 
     return {
       status: "ok",
-      userId,
       displayName,
-      shows: (showsData as Show[]) || [],
+      shows,
     };
   },
 );
@@ -125,7 +117,6 @@ export default async function PublicWatchlistPage({ params }: Props) {
     <DashboardView
       key={uid}
       initialUid={uid}
-      initialUserId={data.userId}
       initialProfileName={data.displayName}
       initialShows={data.shows}
       initialError={errorMsg}

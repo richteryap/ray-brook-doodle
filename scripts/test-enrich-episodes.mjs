@@ -2,18 +2,15 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildSupabaseHeaders,
-  buildUnmatchedIssueComment,
   clampBatchLimit,
   cleanSearchQuery,
   findConfidentAniListMatch,
-  formatCodeCell,
   formatMediaFormat,
   getCanonicalAniListTitle,
   normalizeLooseTitle,
   normalizeTitle,
   resolveAniListMatch,
   runEnrichment,
-  UNMATCHED_ISSUE_TITLE,
 } from './enrich-episodes.mjs';
 
 function jsonResponse(body, status = 200) {
@@ -304,32 +301,6 @@ describe('findConfidentAniListMatch', () => {
   });
 });
 
-describe('formatCodeCell & buildUnmatchedIssueComment', () => {
-  it('safely escapes pipes, newlines, backticks, HTML, and @mentions with zero PII', () => {
-    const malicious = '@torvalds | `<script>alert(1)</script>`\nnext line';
-    const cell = formatCodeCell(malicious);
-    assert.ok(cell.startsWith('``') && !cell.startsWith('```'));
-    assert.ok(cell.endsWith('``') && !cell.endsWith('```'));
-    assert.ok(cell.includes('\\|'));
-    assert.ok(!cell.includes('\n'));
-
-    const edgeBackticks = formatCodeCell('`edge`');
-    assert.equal(edgeBackticks, '`` `edge` ``');
-
-    const comment = buildUnmatchedIssueComment({
-      unmatched: [{ id: 'row-123', show_name: malicious }],
-      mentionHandle: 'raybrook-owner',
-      runUrl: 'https://github.com/org/repo/actions/runs/42',
-      checkedAtIso: '2026-12-27T19:00:00.000Z',
-    });
-
-    assert.ok(comment.startsWith('@raybrook-owner —'));
-    assert.ok(comment.includes('| row_id | show_name |'));
-    assert.ok(comment.includes('| `row-123` |'));
-    assert.ok(!/user_id|email|username|public_uid/i.test(comment));
-  });
-});
-
 describe('runEnrichment integration (mocked fetch)', () => {
   const baseEnv = {
     SUPABASE_URL: 'https://example.supabase.co/',
@@ -338,7 +309,7 @@ describe('runEnrichment integration (mocked fetch)', () => {
     GITHUB_REPOSITORY: 'owner/ray-brook',
   };
 
-  it('patches confident match & confirmed unmatched with is_archived guard and opens GitHub issue', async () => {
+  it('patches confident match & confirmed unmatched with is_archived guard without opening GitHub issues', async () => {
     const calls = [];
     const mockFetch = async (url, options = {}) => {
       calls.push({ url, method: options.method || 'GET', body: options.body });
@@ -390,14 +361,6 @@ describe('runEnrichment integration (mocked fetch)', () => {
         return new Response(null, { status: 204 });
       }
 
-      if (url.startsWith('https://api.github.com/repos/owner/ray-brook/issues?state=open')) {
-        return jsonResponse([]);
-      }
-
-      if (url === 'https://api.github.com/repos/owner/ray-brook/issues' && options.method === 'POST') {
-        return jsonResponse({ number: 7 }, 201);
-      }
-
       throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
     };
 
@@ -433,22 +396,17 @@ describe('runEnrichment integration (mocked fetch)', () => {
       metadata_checked_at: '2026-12-27T19:00:00.000Z',
     });
 
-    const issuePost = calls.find(
-      (c) => c.url === 'https://api.github.com/repos/owner/ray-brook/issues' && c.method === 'POST',
-    );
-    assert.ok(issuePost);
-    const issuePayload = JSON.parse(issuePost.body);
-    assert.equal(issuePayload.title, UNMATCHED_ISSUE_TITLE);
-    assert.ok(issuePayload.body.includes('@owner —'));
-    assert.ok(issuePayload.body.includes('`id-2`'));
-    assert.ok(issuePayload.body.includes('`JJK S2`'));
+    const githubCalls = calls.filter((c) => c.url.includes('api.github.com'));
+    assert.equal(githubCalls.length, 0);
   });
 
-  it('reuses existing open GitHub issue instead of creating duplicates', async () => {
+  it('makes zero calls to api.github.com even when GitHub env vars are set and unmatchedCount > 0', async () => {
     const calls = [];
+    const logs = [];
     const mockFetch = async (url, options = {}) => {
       calls.push({ url, method: options.method || 'GET', body: options.body });
       if (url.includes('/rest/v1/active_shows') && (!options.method || options.method === 'GET')) {
+        if (url.includes('media_format=is.null')) return jsonResponse([]);
         return jsonResponse([
           { id: 'id-9', show_name: 'Unknown Title', is_archived: true, total_episodes: null },
         ]);
@@ -457,26 +415,26 @@ describe('runEnrichment integration (mocked fetch)', () => {
         return jsonResponse({ data: { s0: { media: [] } } });
       }
       if (options.method === 'PATCH') return new Response(null, { status: 204 });
-      if (url.includes('/issues?state=open')) {
-        return jsonResponse([{ number: 42, title: UNMATCHED_ISSUE_TITLE }]);
-      }
-      if (url.endsWith('/issues/42/comments') && options.method === 'POST') {
-        return jsonResponse({ id: 999 }, 201);
-      }
       throw new Error(`Unexpected fetch: ${options.method || 'GET'} ${url}`);
     };
 
-    await runEnrichment({
+    const stats = await runEnrichment({
       fetchImpl: mockFetch,
-      env: { ...baseEnv, GITHUB_ISSUE_MENTION: 'custom-handle' },
+      env: {
+        ...baseEnv,
+        GITHUB_TOKEN: 'gh-token',
+        GITHUB_REPOSITORY: 'owner/ray-brook',
+        GITHUB_ISSUE_MENTION: 'custom-handle',
+        GITHUB_RUN_URL: 'https://github.com/owner/ray-brook/actions/runs/42',
+      },
       sleepImpl: async () => {},
-      logger: { log: () => {}, warn: () => {} },
+      logger: { log: (msg) => logs.push(msg), warn: (msg) => logs.push(msg) },
       now: () => '2026-12-27T19:00:00.000Z',
     });
 
-    const commentCall = calls.find((c) => c.url.endsWith('/issues/42/comments'));
-    assert.ok(commentCall);
-    assert.ok(JSON.parse(commentCall.body).body.includes('@custom-handle —'));
+    assert.equal(stats.unmatchedCount, 1);
+    assert.equal(calls.filter((c) => c.url.includes('api.github.com')).length, 0);
+    assert.ok(logs.every((msg) => !msg.includes('Unknown Title') && !msg.includes('id-9')));
   });
 
   it('never stamps metadata_checked_at on AniList HTTP 429', async () => {

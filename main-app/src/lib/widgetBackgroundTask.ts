@@ -3,8 +3,8 @@ import NetInfo from "@react-native-community/netinfo";
 import * as BackgroundTask from "expo-background-task";
 import * as TaskManager from "expo-task-manager";
 import { Platform } from "react-native";
-import { syncWeeklySchedules } from "./anilist";
-import { supabase } from "./supabase";
+import { clearAniListCache, syncWeeklySchedules } from "./anilist";
+import { clearCachedProfileKeys, isNetworkError, supabase } from "./supabase";
 import type { ActiveShowRef } from "./weeklySchedule";
 import {
   clearWidgets,
@@ -28,15 +28,37 @@ if (Platform.OS === "android") {
   try {
     TaskManager.defineTask(WIDGET_REFRESH_TASK, async () => {
       try {
-        const [{ data: sessionData }, cachedUsername] = await Promise.all([
+        const [sessionRes, cachedUsername, netState] = await Promise.all([
           supabase.auth.getSession(),
           AsyncStorage.getItem("cached_username"),
+          NetInfo.fetch(),
         ]);
-        const session = sessionData?.session;
+        const session = sessionRes.data?.session;
+        const isOnline =
+          Boolean(netState.isConnected) &&
+          netState.isInternetReachable !== false;
 
-        if (!session?.user && !cachedUsername) {
-          clearWidgets();
-          return BackgroundTask.BackgroundTaskResult.Success;
+        if (!session?.user) {
+          if (isOnline && !isNetworkError(sessionRes.error)) {
+            clearWidgets();
+            await Promise.allSettled([
+              AsyncStorage.multiRemove([
+                "local_active_shows",
+                "local_library_shows",
+                "local_logs",
+                "last_synced",
+                "@pending_sync_actions",
+              ]),
+              clearAniListCache(),
+              clearCachedProfileKeys(),
+            ]);
+            await unregisterWidgetBackgroundTask();
+            return BackgroundTask.BackgroundTaskResult.Success;
+          }
+          if (!cachedUsername) {
+            clearWidgets();
+            return BackgroundTask.BackgroundTaskResult.Success;
+          }
         }
 
         const [rawShows, rawPending] = await Promise.all([
@@ -45,11 +67,6 @@ if (Platform.OS === "android") {
         ]);
         const localShows = safeParseArray<ActiveShowRef>(rawShows);
         const pendingActions = safeParseArray<unknown>(rawPending);
-
-        const netState = await NetInfo.fetch();
-        const isOnline =
-          Boolean(netState.isConnected) &&
-          netState.isInternetReachable !== false;
 
         if (isOnline && session?.user && pendingActions.length === 0) {
           const { data, error } = await supabase

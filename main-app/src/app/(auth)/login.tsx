@@ -16,24 +16,50 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { formatAuthError, supabase } from "../../lib/supabase";
 import * as Linking from 'expo-linking';
 
-function extractRecoveryTokens(rawUrl: string | null) {
-  if (!rawUrl) return null;
-  const hashIndex = rawUrl.indexOf("#");
-  const queryIndex = rawUrl.indexOf("?");
-
-  let paramString = "";
-  if (hashIndex !== -1) {
-    paramString = rawUrl.substring(hashIndex + 1);
-  } else if (queryIndex !== -1) {
-    paramString = rawUrl.substring(queryIndex + 1);
+function decodeParam(raw: string): string {
+  const plusNormalized = raw.replace(/\+/g, " ");
+  try {
+    return decodeURIComponent(plusNormalized);
+  } catch {
+    return plusNormalized;
   }
+}
 
-  if (!paramString) return null;
+function parseUrlParams(rawUrl: string): {
+  queryParams: URLSearchParams;
+  hashParams: URLSearchParams;
+  hasHash: boolean;
+} {
+  const hashIndex = rawUrl.indexOf("#");
+  const withoutHash = hashIndex !== -1 ? rawUrl.slice(0, hashIndex) : rawUrl;
+  const queryIndex = withoutHash.indexOf("?");
+  const queryStr = queryIndex !== -1 ? withoutHash.slice(queryIndex + 1) : "";
+  const hashStr = hashIndex !== -1 ? rawUrl.slice(hashIndex + 1) : "";
 
-  const params = new URLSearchParams(paramString);
-  const type = params.get("type");
-  const access_token = params.get("access_token");
-  const refresh_token = params.get("refresh_token");
+  return {
+    queryParams: new URLSearchParams(queryStr),
+    hashParams: new URLSearchParams(hashStr),
+    hasHash: hashIndex !== -1,
+  };
+}
+
+function extractRecoveryError(
+  queryParams: URLSearchParams,
+  hashParams: URLSearchParams,
+): string | null {
+  const raw =
+    hashParams.get("error_description") ||
+    queryParams.get("error_description") ||
+    hashParams.get("error") ||
+    queryParams.get("error");
+  return raw ? decodeParam(raw) : null;
+}
+
+function extractHashRecoveryTokens(hashParams: URLSearchParams, hasHash: boolean) {
+  if (!hasHash) return null;
+  const type = hashParams.get("type");
+  const access_token = hashParams.get("access_token");
+  const refresh_token = hashParams.get("refresh_token");
 
   if (type === "recovery" && access_token && refresh_token) {
     return { access_token, refresh_token };
@@ -67,18 +93,60 @@ export default function LoginScreen() {
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const confirmPasswordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const isRecoveryRef = useRef(false);
+  const lastHandledUrlRef = useRef<string | null>(null);
 
   const linkingUrl = Linking.useLinkingURL();
 
   useEffect(() => {
     async function handleIncomingUrl(urlStr: string | null) {
-      if (!urlStr) return;
-      const tokens = extractRecoveryTokens(urlStr);
-      if (tokens) {
+      if (!urlStr || lastHandledUrlRef.current === urlStr) return;
+      lastHandledUrlRef.current = urlStr;
+
+      const { queryParams, hashParams, hasHash } = parseUrlParams(urlStr);
+
+      // 1. Surface link error params from query or hash.
+      const linkError = extractRecoveryError(queryParams, hashParams);
+      if (linkError) {
+        isRecoveryRef.current = false;
+        setIsResettingPassword(false);
+        setAuthError(formatAuthError(linkError));
+        return;
+      }
+
+      // 2. PKCE single-use authorization code flow (?code=...).
+      const code = queryParams.get("code");
+      if (code) {
         isRecoveryRef.current = true;
+        const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+        if (error || !data?.session) {
+          isRecoveryRef.current = false;
+          setIsResettingPassword(false);
+          setAuthError(
+            formatAuthError(
+              error ||
+                "Invalid or expired password reset link. Please request a new one.",
+            ),
+          );
+          return;
+        }
         setIsResettingPassword(true);
         setAuthError("");
-        await supabase.auth.setSession(tokens);
+        return;
+      }
+
+      // 3. Legacy implicit recovery fallback strictly from # hash fragment (never ? query params).
+      const tokens = extractHashRecoveryTokens(hashParams, hasHash);
+      if (tokens) {
+        isRecoveryRef.current = true;
+        const { data, error } = await supabase.auth.setSession(tokens);
+        if (error || !data?.session) {
+          isRecoveryRef.current = false;
+          setIsResettingPassword(false);
+          setAuthError(formatAuthError(error || "Invalid or expired recovery link."));
+          return;
+        }
+        setIsResettingPassword(true);
+        setAuthError("");
       }
     }
 
@@ -203,6 +271,7 @@ export default function LoginScreen() {
     if (error) {
       setAuthError(formatAuthError(error));
     } else {
+      isRecoveryRef.current = false;
       showPopup(
         "Password Updated",
         "Your new password has been saved securely.",

@@ -21,6 +21,7 @@ import {
   type ReadyImportRow,
   type SkippedImportRow,
   type ImportDryRunPlan,
+  MAX_IMPORT_FILE_BYTES,
   parseCsvRows,
   decodeCsvBytes,
   detectHeaderRow,
@@ -223,6 +224,19 @@ export default function LibraryImportModal({
       return;
     }
 
+    if (file.size > MAX_IMPORT_FILE_BYTES) {
+      setError(
+        "CSV file exceeds the 2 MB size limit. Please split it into smaller files.",
+      );
+      setCsvText("");
+      setCsvFileName(null);
+      setHasHeader(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      return;
+    }
+
     try {
       const content = decodeCsvBytes(await file.arrayBuffer());
       setCsvText(content);
@@ -251,6 +265,13 @@ export default function LibraryImportModal({
         mode === "csv"
           ? "Please upload a CSV file before previewing."
           : "Please paste at least one anime title before previewing.",
+      );
+      return;
+    }
+
+    if (new TextEncoder().encode(activeInput).byteLength > MAX_IMPORT_FILE_BYTES) {
+      setError(
+        "Import text exceeds the 2 MB size limit. Please split it into smaller batches.",
       );
       return;
     }

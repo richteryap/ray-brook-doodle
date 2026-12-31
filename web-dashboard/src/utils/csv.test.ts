@@ -24,5 +24,15 @@ describe('sanitizeCsvField', () => {
     expect(sanitizeCsvField('@import')).toBe('"\'@import"');
     expect(sanitizeCsvField('\tTabbed')).toBe('"\'\tTabbed"');
     expect(sanitizeCsvField('\rReturn')).toBe('"\'\rReturn"');
+    expect(sanitizeCsvField(' =SUM(A1)')).toBe('"\' =SUM(A1)"');
+    expect(sanitizeCsvField('\n=cmd')).toBe('"\'\n=cmd"');
+    expect(sanitizeCsvField('\u00A0@import')).toBe('"\'\u00A0@import"');
+    expect(sanitizeCsvField('|cmd')).toBe('"\'|cmd"');
+  });
+
+  it('does not alter normal anime titles containing punctuation or interior pipes', () => {
+    expect(sanitizeCsvField('Steins;Gate')).toBe('"Steins;Gate"');
+    expect(sanitizeCsvField('86 -Eighty Six-')).toBe('"86 -Eighty Six-"');
+    expect(sanitizeCsvField('Spy x Family | Part 2')).toBe('"Spy x Family | Part 2"');
   });
 });

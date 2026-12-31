@@ -135,28 +135,13 @@ async function fetchWeeklyScheduleBatch(
 }> {
   if (items.length === 0) return { ok: true, data: {} };
 
-  const varDefs = items.map((_, i) => `$q${i}: String`).join(", ");
-  const fields = items
-    .map(
-      (_, i) => `
-        s${i}: Page(page: 1, perPage: 6) {
-          media(search: $q${i}, type: ANIME, sort: SEARCH_MATCH) {
-            id
-            title { english romaji native }
-            synonyms
-            status
-            episodes
-            nextAiringEpisode { episode airingAt }
-          }
-        }
-      `,
-    )
-    .join("\n");
+  const validEntries = items
+    .map((item, origIdx) => ({ origIdx, query: item.query.trim().slice(0, 200) }))
+    .filter((entry) => entry.query.length > 0);
 
-  const variables: Record<string, string> = {};
-  items.forEach((item, i) => {
-    variables[`q${i}`] = item.query;
-  });
+  if (validEntries.length === 0) return { ok: true, data: {} };
+
+  const queries = validEntries.map((entry) => entry.query);
 
   try {
     const response = await fetch("/api/anilist", {
@@ -166,8 +151,8 @@ async function fetchWeeklyScheduleBatch(
         Accept: "application/json",
       },
       body: JSON.stringify({
-        query: `query (${varDefs}) {\n${fields}\n}`,
-        variables,
+        action: "schedule_batch",
+        queries,
       }),
     });
 
@@ -182,7 +167,12 @@ async function fetchWeeklyScheduleBatch(
       return { ok: false, data: null };
     }
 
-    return { ok: true, data: json.data };
+    const remapped: Record<string, { media?: AniListScheduleMedia[] }> = {};
+    validEntries.forEach((entry, idx) => {
+      remapped[`s${entry.origIdx}`] = json.data?.[`s${idx}`] || { media: [] };
+    });
+
+    return { ok: true, data: remapped };
   } catch {
     return { ok: false, data: null };
   }
@@ -373,6 +363,11 @@ async function fetchAnimeSearchPage(
   error: string | null;
   aborted?: boolean;
 }> {
+  const safeQuery = search.trim().slice(0, 200);
+  if (!safeQuery) {
+    return { ok: true, media: [], error: null };
+  }
+
   try {
     const response = await fetch("/api/anilist", {
       method: "POST",
@@ -381,19 +376,8 @@ async function fetchAnimeSearchPage(
         Accept: "application/json",
       },
       body: JSON.stringify({
-        query: `query ($search: String) {
-          Page(page: 1, perPage: 10) {
-            media(search: $search, type: ANIME, sort: SEARCH_MATCH, status_in: [FINISHED, RELEASING, HIATUS]) {
-              id
-              title { english romaji native }
-              episodes
-              status
-              seasonYear
-              format
-            }
-          }
-        }`,
-        variables: { search },
+        action: "search",
+        query: safeQuery,
       }),
       signal,
     });

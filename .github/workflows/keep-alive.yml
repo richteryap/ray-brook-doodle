@@ -17,13 +17,18 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          set -euo pipefail
           if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
             echo "Missing SUPABASE_URL or SUPABASE_ANON_KEY GitHub Secret."
             exit 1
           fi
           BASE_URL="${SUPABASE_URL%/}"
-          curl --fail --silent --show-error -X POST \
-            "${BASE_URL}/rest/v1/rpc/get_public_profile" \
+          if [[ ! "$BASE_URL" =~ ^https:// ]]; then
+            echo "SUPABASE_URL must start with https://"
+            exit 1
+          fi
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 -X POST \
+            "${BASE_URL}/rest/v1/rpc/get_public_watchlist" \
             -H "apikey: ${SUPABASE_ANON_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
             -H "Content-Type: application/json" \

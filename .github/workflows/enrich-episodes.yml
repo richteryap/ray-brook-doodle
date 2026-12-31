@@ -13,7 +13,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
 
 concurrency:
   group: enrich-library-episodes
@@ -26,6 +25,7 @@ jobs:
       - name: Checkout scripts
         uses: actions/checkout@v4
         with:
+          persist-credentials: false
           sparse-checkout: |
             scripts
           sparse-checkout-cone-mode: true
@@ -39,9 +39,5 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_ISSUE_MENTION: ${{ vars.GITHUB_ISSUE_MENTION }}
           BATCH_LIMIT: ${{ inputs.batch_limit || '120' }}
-          GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/enrich-episodes.mjs

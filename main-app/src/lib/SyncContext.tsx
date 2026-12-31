@@ -9,8 +9,8 @@ import React, {
   useState,
 } from "react";
 import { AppState } from "react-native";
-import { supabase } from "./supabase";
-import { normalizeTitle } from "./anilist";
+import { clearCachedProfileKeys, supabase } from "./supabase";
+import { clearAniListCache, normalizeTitle } from "./anilist";
 import {
   registerWidgetBackgroundTask,
   unregisterWidgetBackgroundTask,
@@ -291,7 +291,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const clearData = async () => {
+  const clearData = useCallback(async () => {
     activeShowsRef.current = [];
     libraryShowsRef.current = [];
     setActiveShows([]);
@@ -302,14 +302,18 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     clearWidgets();
     void unregisterWidgetBackgroundTask();
 
-    await AsyncStorage.multiRemove([
-      "local_active_shows",
-      "local_library_shows",
-      "local_logs",
-      "last_synced",
-      PENDING_SYNC_KEY,
+    await Promise.allSettled([
+      AsyncStorage.multiRemove([
+        "local_active_shows",
+        "local_library_shows",
+        "local_logs",
+        "last_synced",
+        PENDING_SYNC_KEY,
+      ]),
+      clearAniListCache(),
+      clearCachedProfileKeys(),
     ]);
-  };
+  }, []);
 
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
@@ -395,6 +399,9 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
           supabase.removeChannel(channel);
           channel = null;
         }
+        if (event === "SIGNED_OUT") {
+          void clearData();
+        }
       }
     });
 
@@ -402,7 +409,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
       if (channel) supabase.removeChannel(channel);
     };
-  }, [syncWithCloud]);
+  }, [syncWithCloud, clearData]);
 
   const markAsOutdated = useCallback(() => setSyncStatus("outdated"), []);
 

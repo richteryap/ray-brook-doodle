@@ -33,7 +33,7 @@ export default function DashboardScreen() {
   const [dayKey, setDayKey] = useState(() => getLocalDayKey(Date.now()));
   const [scheduleRefreshNonce, setScheduleRefreshNonce] = useState(0);
 
-  const { activeShows, syncStatus, syncWithCloud } = useSync();
+  const { activeShows, syncStatus, syncWithCloud, clearData } = useSync();
 
   const handleRefresh = async () => {
     setIsPullRefreshing(true);
@@ -80,6 +80,7 @@ export default function DashboardScreen() {
             setIsAuthVerified(true);
             return;
           }
+          await clearData();
           router.replace("/login");
           return;
         }
@@ -107,7 +108,7 @@ export default function DashboardScreen() {
       }
 
       loadDashboardData();
-    }, []),
+    }, [clearData, router, syncWithCloud]),
   );
 
   if (!isAuthVerified) {

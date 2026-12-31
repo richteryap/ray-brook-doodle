@@ -7,6 +7,8 @@ import {
   detectHeaderRow,
   extractImportCandidates,
   formatSkippedReport,
+  MAX_IMPORT_ROWS,
+  MAX_IMPORT_TITLE_LENGTH,
   parseCsvRows,
   parsePositiveEpisodes,
 } from './libraryImport';
@@ -201,6 +203,48 @@ describe('buildImportDryRunPlan', () => {
     });
     expect(plan.skipped).toEqual([
       { rowNumber: 1, rawTitle: 'Frieren', reason: 'Already in Currently Watching' },
+    ]);
+  });
+
+  it('throws when import exceeds MAX_IMPORT_ROWS', () => {
+    const input = Array.from({ length: MAX_IMPORT_ROWS + 1 }, (_, i) => `Show ${i}`).join('\n');
+    expect(() =>
+      buildImportDryRunPlan({
+        input,
+        mode: 'paste',
+        existingShows: [],
+      }),
+    ).toThrow(`Import exceeds the maximum of ${MAX_IMPORT_ROWS} rows per batch.`);
+  });
+
+  it('skips titles exceeding MAX_IMPORT_TITLE_LENGTH with truncated preview', () => {
+    const longTitle = 'A'.repeat(MAX_IMPORT_TITLE_LENGTH + 1);
+    const plan = buildImportDryRunPlan({
+      input: `${longTitle}\nFrieren\n`,
+      mode: 'paste',
+      existingShows: [],
+    });
+    expect(plan.ready.map((r) => r.showName)).toEqual(['Frieren']);
+    expect(plan.skipped).toEqual([
+      {
+        rowNumber: 1,
+        rawTitle: `${'A'.repeat(80)}...`,
+        reason: 'Empty / invalid row',
+      },
+    ]);
+  });
+
+  it('round-trips leading-whitespace and pipe formula escapes on Ray Brook CSV exports', () => {
+    const exportedCsv = [
+      'Show Name,Latest Episode,Total Episodes,Collection,Last Watched',
+      `${sanitizeCsvField(' =Evil')},1,1,Library,`,
+      `${sanitizeCsvField('|Pipe Title')},2,2,Library,`,
+    ].join('\n');
+
+    const candidates = extractImportCandidates(exportedCsv, 'csv', true);
+    expect(candidates).toEqual([
+      { rowNumber: 2, rawTitle: '=Evil', totalEpisodes: 1 },
+      { rowNumber: 3, rawTitle: '|Pipe Title', totalEpisodes: 2 },
     ]);
   });
 });

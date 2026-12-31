@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlertTriangle,
   ArrowUpRight,
   BookOpen,
   Calendar,
@@ -31,9 +32,9 @@ const COMPACT_STEPS = [
   },
   {
     number: "2",
-    title: "Install Extension or Bookmarklet",
+    title: "Install Browser Extension",
     description:
-      "1-click Chrome, Brave, Edge (.zip), Firefox/Zen (.xpi), or universal desktop & mobile Bookmarklet.",
+      "1-click Chrome, Brave, Edge (.zip), or Firefox/Zen (.xpi) on desktop, plus +1 manual logging on mobile.",
     icon: Puzzle,
   },
   {
@@ -258,9 +259,26 @@ export default function HowToUseGuide({
       <section className="bg-slate-50 rounded-2xl border border-slate-100 p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-base font-bold text-slate-900">Bookmarklet</h2>
-          <span className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 text-slate-700 text-[11px] font-bold uppercase tracking-wider shrink-0">
-            Universal
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold uppercase tracking-wider shrink-0">
+            Legacy · Caution
           </span>
+        </div>
+
+        <div className="bg-amber-50 border border-amber-200/70 rounded-xl p-3.5 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-bold text-amber-900 mb-0.5">
+              Security Caution
+            </p>
+            <p className="text-xs leading-relaxed text-amber-800">
+              Bookmarklets store your API key in plaintext inside the bookmark
+              URL and execute inside the streaming page&apos;s JavaScript
+              context, where untrusted page scripts could read it. Prefer the{" "}
+              <strong>Browser Extension</strong> on desktop or{" "}
+              <strong>+1 manual logging</strong> in the mobile app, and rotate
+              your API key in User Settings if it is ever exposed.
+            </p>
+          </div>
         </div>
 
         <p className="text-xs leading-relaxed text-slate-600">

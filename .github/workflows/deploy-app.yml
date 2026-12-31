@@ -5,6 +5,8 @@ on:
     tags:
       - "app-v*"
 
+permissions: {}
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,6 +20,8 @@ jobs:
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -28,20 +32,25 @@ jobs:
         run: npm ci
 
       - name: Install EAS CLI
-        run: npm install -g eas-cli
+        run: npm install -g eas-cli@28.5.0
 
       - name: Build and Download APK
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
+          set -euo pipefail
           echo "Starting EAS cloud build..."
           eas build --platform android --profile preview --non-interactive --json > build-output.json
 
           APK_URL=$(jq -r 'if type=="array" then .[0].artifacts.buildUrl else .artifacts.buildUrl end' build-output.json)
+          if [[ -z "$APK_URL" || "$APK_URL" == "null" || ! "$APK_URL" =~ ^https:// ]]; then
+            echo "Error: Invalid or non-HTTPS APK_URL returned by EAS."
+            exit 1
+          fi
 
-          echo "Build finished! Downloading APK from: $APK_URL"
-
-          curl -L -o raybrook.apk "$APK_URL"
+          echo "Build finished! Downloading APK..."
+          curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --show-error --silent -o raybrook.apk "$APK_URL"
+          test -s raybrook.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2

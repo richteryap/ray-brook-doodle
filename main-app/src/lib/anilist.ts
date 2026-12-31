@@ -38,6 +38,24 @@ const CACHE_INDEX_KEY = "@anilist_cache_index";
 const FORMAT_CACHE_PREFIX = "@anilist_format_";
 export const WEEKLY_SCHEDULE_CACHE_KEY = "@weekly_release_cache";
 
+export async function clearAniListCache(): Promise<void> {
+  try {
+    const keys = await AsyncStorage.getAllKeys();
+    const matching = keys.filter(
+      (k) =>
+        k === CACHE_INDEX_KEY ||
+        k === WEEKLY_SCHEDULE_CACHE_KEY ||
+        k.startsWith(CACHE_KEY_PREFIX) ||
+        k.startsWith(FORMAT_CACHE_PREFIX)
+    );
+    if (matching.length > 0) {
+      await AsyncStorage.multiRemove(matching);
+    }
+  } catch {
+    // Best-effort cache wipe on logout or session revocation
+  }
+}
+
 const MONTH_NAMES = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"

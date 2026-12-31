@@ -57,8 +57,12 @@ const KNOWN_EPISODE_HEADERS: ReadonlySet<string> = new Set([
   'eps',
 ]);
 
+export const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
+export const MAX_IMPORT_ROWS = 2500;
+export const MAX_IMPORT_TITLE_LENGTH = 300;
+
 const MAX_REASONABLE_EPISODES = 10000;
-const FORMULA_ESCAPE_PREFIX_RE = /^'[=+\-@\t\r]/;
+const FORMULA_ESCAPE_PREFIX_RE = /^'\s*[=+\-@\t\r|]/;
 
 function stripBom(text: string): string {
   return text.startsWith('\uFEFF') ? text.slice(1) : text;
@@ -276,6 +280,11 @@ export function buildImportDryRunPlan(params: {
 
   const effectiveHasHeader = params.hasHeader ?? detectedHeader;
   const candidates = extractImportCandidates(input, mode, effectiveHasHeader);
+  if (candidates.length > MAX_IMPORT_ROWS) {
+    throw new Error(
+      `Import exceeds the maximum of ${MAX_IMPORT_ROWS} rows per batch. Please split your list into smaller imports.`,
+    );
+  }
 
   const watchingKeys = new Set<string>();
   const libraryKeys = new Set<string>();
@@ -294,6 +303,15 @@ export function buildImportDryRunPlan(params: {
   const skipped: SkippedImportRow[] = [];
 
   for (const candidate of candidates) {
+    if (candidate.rawTitle.length > MAX_IMPORT_TITLE_LENGTH) {
+      skipped.push({
+        rowNumber: candidate.rowNumber,
+        rawTitle: `${candidate.rawTitle.slice(0, 80)}...`,
+        reason: 'Empty / invalid row',
+      });
+      continue;
+    }
+
     const norm = normalizeTitle(candidate.rawTitle);
     if (!candidate.rawTitle || !norm) {
       skipped.push({

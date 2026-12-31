@@ -8,7 +8,6 @@ export const DEFAULT_BATCH_LIMIT = 120;
 export const MIN_BATCH_LIMIT = 1;
 export const MAX_BATCH_LIMIT = 180;
 export const ANILIST_ENDPOINT = 'https://graphql.anilist.co';
-export const UNMATCHED_ISSUE_TITLE = 'Unmatched Library Titles — Needs Review';
 
 const ROMAN_NUMERALS = {
   i: '1',
@@ -224,60 +223,6 @@ export function findConfidentAniListMatch(mediaList, showName, options = {}) {
   return res.needsReview ? null : res.media;
 }
 
-/**
- * Formats a value as a safe inline Markdown code span inside a table cell.
- * Escapes pipes, collapses newlines, and fences with enough backticks so `@mentions`,
- * pipes, and HTML tags remain inert literals.
- */
-export function formatCodeCell(value) {
-  const singleLine = String(value ?? '')
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/\|/g, '\\|')
-    .trim();
-  const longestBackticks = Math.max(
-    0,
-    ...(singleLine.match(/`+/g) || []).map((match) => match.length),
-  );
-  const fence = '`'.repeat(longestBackticks + 1);
-  const needsPadding =
-    singleLine.startsWith('`') ||
-    singleLine.endsWith('`') ||
-    singleLine.startsWith(' ') ||
-    singleLine.endsWith(' ');
-  const content = needsPadding ? ` ${singleLine} ` : singleLine;
-  return `${fence}${content}${fence}`;
-}
-
-export function buildUnmatchedIssueComment({
-  unmatched,
-  mentionHandle,
-  runUrl,
-  checkedAtIso,
-}) {
-  const safeMention = String(mentionHandle || '').replace(/^@+/, '').trim();
-  const lines = [];
-
-  if (safeMention) {
-    lines.push(`@${safeMention} — Unmatched library titles need manual matching in Ray Brook.`);
-  } else {
-    lines.push('Unmatched library titles need manual matching in Ray Brook.');
-  }
-
-  lines.push('');
-  lines.push(`Checked at: ${checkedAtIso || new Date().toISOString()}`);
-  if (runUrl) {
-    lines.push(`Workflow run: ${runUrl}`);
-  }
-  lines.push('');
-  lines.push('| row_id | show_name |');
-  lines.push('| --- | --- |');
-  for (const item of unmatched) {
-    lines.push(`| ${formatCodeCell(item.id)} | ${formatCodeCell(item.show_name)} |`);
-  }
-
-  return lines.join('\n');
-}
-
 function normalizeSupabaseBaseUrl(rawUrl) {
   return String(rawUrl || '')
     .trim()
@@ -408,79 +353,6 @@ async function patchShowRow(baseUrl, serviceRoleKey, id, body, fetchImpl) {
     return { ok: false, duplicate: true };
   }
   throw new Error(`Supabase PATCH failed (HTTP ${res.status}) for row ${id}: ${errText}`);
-}
-
-async function notifyGitHubIssue({ unmatched, env, fetchImpl, logger, checkedAtIso }) {
-  const token = env.GITHUB_TOKEN;
-  const repoFull = env.GITHUB_REPOSITORY;
-  if (!token || !repoFull || !repoFull.includes('/')) {
-    return;
-  }
-
-  const [owner, repo] = repoFull.split('/');
-  const mentionHandle = (env.GITHUB_ISSUE_MENTION || owner).replace(/^@+/, '');
-  const body = buildUnmatchedIssueComment({
-    unmatched,
-    mentionHandle,
-    runUrl: env.GITHUB_RUN_URL || '',
-    checkedAtIso,
-  });
-
-  const headers = {
-    Authorization: `Bearer ${token}`,
-    Accept: 'application/vnd.github+json',
-    'Content-Type': 'application/json',
-    'User-Agent': 'ray-brook-enrich-episodes',
-  };
-
-  try {
-    const listRes = await fetchImpl(
-      `https://api.github.com/repos/${owner}/${repo}/issues?state=open&per_page=100`,
-      { method: 'GET', headers },
-    );
-    if (!listRes.ok) {
-      logger.warn(`[enrich-episodes] GitHub issue list failed (HTTP ${listRes.status}).`);
-      return;
-    }
-
-    const issues = await listRes.json();
-    const existing = Array.isArray(issues)
-      ? issues.find((issue) => !issue.pull_request && issue.title === UNMATCHED_ISSUE_TITLE)
-      : null;
-
-    if (existing) {
-      const commentRes = await fetchImpl(
-        `https://api.github.com/repos/${owner}/${repo}/issues/${existing.number}/comments`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({ body }),
-        },
-      );
-      if (!commentRes.ok) {
-        logger.warn(`[enrich-episodes] GitHub issue comment failed (HTTP ${commentRes.status}).`);
-      }
-    } else {
-      const createRes = await fetchImpl(
-        `https://api.github.com/repos/${owner}/${repo}/issues`,
-        {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            title: UNMATCHED_ISSUE_TITLE,
-            body,
-          }),
-        },
-      );
-      if (!createRes.ok) {
-        logger.warn(`[enrich-episodes] GitHub issue creation failed (HTTP ${createRes.status}).`);
-      }
-    }
-  } catch (err) {
-    logger.warn(
-      `[enrich-episodes] GitHub issue notification error: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
 }
 
 function writeStepSummary(summaryPath, stats) {
@@ -867,11 +739,6 @@ export async function runEnrichment(deps = {}) {
         }
       }
     }
-  }
-
-  const checkedAtIso = now();
-  if (unmatched.length > 0) {
-    await notifyGitHubIssue({ unmatched, env, fetchImpl, logger, checkedAtIso });
   }
 
   const stats = {

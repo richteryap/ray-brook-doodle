@@ -1,7 +1,6 @@
 import { Feather, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useColorScheme } from "nativewind";
-import { useEffect } from "react";
 import {
   ScrollView,
   Text,
@@ -9,7 +8,6 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { hasOfflineAuth, supabase } from "../../lib/supabase";
 
 export default function HowToUseScreen() {
   const router = useRouter();
@@ -17,19 +15,6 @@ export default function HowToUseScreen() {
   const isDark = colorScheme === "dark";
   const primaryColor = isDark ? "#f8fafc" : "#0f172a";
   const iconMuted = isDark ? "#94a3b8" : "#64748b";
-
-  useEffect(() => {
-    async function requireAuth() {
-      const {
-        data: { session },
-        error,
-      } = await supabase.auth.getSession();
-      if (!session && !(await hasOfflineAuth(error))) {
-        router.replace("/login");
-      }
-    }
-    requireAuth();
-  }, []);
 
   return (
     <SafeAreaView className="flex-1 bg-slate-100 dark:bg-slate-900">
@@ -202,9 +187,21 @@ export default function HowToUseScreen() {
             <Text className="text-base font-bold text-slate-900 dark:text-white">
               Bookmarklet
             </Text>
-            <View className="bg-slate-100 dark:bg-slate-700 px-2.5 py-0.5 rounded-full">
-              <Text className="text-[11px] font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                Universal
+            <View className="bg-amber-50 dark:bg-amber-500/10 px-2.5 py-0.5 rounded-full">
+              <Text className="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wider">
+                Legacy · Caution
+              </Text>
+            </View>
+          </View>
+
+          <View className="bg-amber-50 dark:bg-amber-500/10 rounded-xl p-3 mb-4 flex-row items-start">
+            <Ionicons name="warning-outline" size={18} color="#f59e0b" className="mt-0.5" />
+            <View className="ml-2.5 flex-1">
+              <Text className="text-xs font-bold text-amber-900 dark:text-amber-300 mb-0.5">
+                Security Warning
+              </Text>
+              <Text className="text-xs leading-4 text-amber-800/90 dark:text-amber-200/80">
+                Bookmarklets store your API key in plaintext inside the bookmark URL and execute inside the streaming page&apos;s JavaScript context, where untrusted page scripts could read it. Prefer the Browser Extension on desktop or +1 manual logging in the mobile app instead. If you suspect exposure, regenerate your key in Account settings.
               </Text>
             </View>
           </View>

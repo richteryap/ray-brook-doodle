@@ -45,7 +45,7 @@ ray-brook/
 ### 2. Web Dashboard (`/web-dashboard`)
 
 - Built with **Next.js 15 (App Router)**, **React 19**, **TypeScript**, and **Tailwind CSS v4**.
-- Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and live Supabase Realtime subscriptions.
+- Public watchlist viewing at `/u/:uid` with server-side rendering (SSR), dynamic Open Graph social preview embeds, streaming loading skeletons, **Weekly Release** schedule view & **All Shows** toggle, and manual refresh via privacy-hardened `get_public_watchlist` RPC (no `user_id` exposure or anonymous Realtime table subscriptions).
 - Real-time title search filtering and automatic profile discovery with favorite-first ribbon sorting (`useFavorites`).
 - Account management center featuring **`User Settings`**, **`Library`**, **`Logs`**, and **`How to Use`** tabs alongside **media-type filter pills (`All`, `Series` [TV/ONA], `Movies`, `OVAs`)**, secure API key reveal/rotation, **Bulk Library Import** (CSV/paste with UTF-8/Windows-1252/UTF-16 decoding & duplicate dry-run), **Manual AniList Match (2-step confirm)** (canonicalizes Library titles to AniList's `title.english || title.romaji` and offers 1-click removal on duplicate collisions), **TV-default tie confirmation** (`Confirm` / `Change`), flagged duplicate removal, and separate sanitized **Export Library** & **Export Logs** CSV downloads (plus split-screen auth with a built-in setup guide).
 
@@ -99,8 +99,8 @@ Builds and distribution packages are managed automatically via GitHub Actions:
 - **Pushing tag `app-v*`** triggers an Expo EAS cloud build, downloads the compiled APK, and creates a GitHub Release.
 - **Pushing tag `ext-v*`** bundles the extension into `.zip` and `.xpi` packages and attaches them to a GitHub Release.
 - **Pushing tag `web-v*`** publishes a GitHub Release tagged with change notes and direct access to the live Vercel web deployment.
-- **Scheduled every 5 days (`keep-alive.yml`)** pings the Supabase `get_public_profile` RPC to prevent free-tier project auto-pausing.
-- **Scheduled hourly at `:37` (`enrich-episodes.yml`)** runs `scripts/enrich-episodes.mjs` (`120` titles/run default, up to `180` via manual dispatch) to enrich bulk-imported Library titles with canonical AniList titles (`title.english || title.romaji`), episode counts, and `media_format`, backfill `media_format` on existing archived shows (without altering `show_name`), flag exact-title TV+Movie ties (`metadata_needs_review`) and per-user duplicates (`duplicate_of`), and open/append a zero-PII GitHub Issue for unmatched titles.
+- **Scheduled every 5 days (`keep-alive.yml`)** pings the Supabase `get_public_watchlist` RPC (HTTPS-only with strict URL validation) to prevent free-tier project auto-pausing.
+- **Scheduled hourly at `:37` (`enrich-episodes.yml`)** runs `scripts/enrich-episodes.mjs` (`120` titles/run default, up to `180` via manual dispatch) to enrich bulk-imported Library titles with canonical AniList titles (`title.english || title.romaji`), episode counts, and `media_format`, backfill `media_format` on existing archived shows (without altering `show_name`), flag exact-title TV+Movie ties (`metadata_needs_review`) and per-user duplicates (`duplicate_of`), and report **counts-only** stats to `GITHUB_STEP_SUMMARY` (least-privilege `contents: read`, no public GitHub Issues or title/row-ID logging).
 
 ### Database Notes (`active_shows`)
 

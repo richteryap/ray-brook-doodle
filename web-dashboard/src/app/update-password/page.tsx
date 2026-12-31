@@ -13,11 +13,16 @@ export default function UpdatePassword() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.auth.onAuthStateChange((event) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {
-        console.log("Recovery session started.");
+        // Recovery session active
       }
     });
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {

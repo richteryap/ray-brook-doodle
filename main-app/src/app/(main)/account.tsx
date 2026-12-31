@@ -21,6 +21,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LoadingSpinner } from "../../components/LoadingSpinner";
+import { getSecureValue, setSecureValue } from "../../lib/secureStorage";
 import { hasOfflineAuth, supabase } from "../../lib/supabase";
 import { useSync } from "../../lib/SyncContext";
 
@@ -72,7 +73,7 @@ export default function AccountScreen() {
     async function loadUserData() {
       const cachedUsername = await AsyncStorage.getItem("cached_username");
       const cachedEmail = await AsyncStorage.getItem("cached_email");
-      const cachedApiKey = await AsyncStorage.getItem("cached_api_key");
+      const cachedApiKey = await getSecureValue("cached_api_key");
       const cachedPublicUid = await AsyncStorage.getItem("cached_public_uid");
 
       if (cachedUsername) setUsername(cachedUsername);
@@ -113,7 +114,7 @@ export default function AccountScreen() {
           }
           if (data.api_key && data.api_key !== cachedApiKey) {
             setApiKey(data.api_key);
-            await AsyncStorage.setItem("cached_api_key", data.api_key);
+            await setSecureValue("cached_api_key", data.api_key);
           } else if (!data.api_key && !cachedApiKey) {
             setApiKey("No key found");
           }
@@ -151,18 +152,13 @@ export default function AccountScreen() {
   };
 
   const handleLogout = async () => {
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      showPopup("Error Signing Out", error.message);
-    } else {
-      if (clearData) await clearData();
-      
-      await AsyncStorage.multiRemove([
-        "cached_username",
-        "cached_email",
-        "cached_api_key",
-        "cached_public_uid"
-      ]);
+    try {
+      await supabase.auth.signOut();
+    } catch {
+      // Proceed with guaranteed local wipe even when offline or network fails
+    } finally {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+      await clearData();
       router.replace("/login");
     }
   };
@@ -268,7 +264,7 @@ export default function AccountScreen() {
   const sanitizeCsvField = (val: string | number | null | undefined): string => {
     if (val === null || val === undefined) return '""';
     let str = String(val);
-    if (/^[=+\-@\t\r]/.test(str)) {
+    if (/^\s*[=+\-@\t\r|]/.test(str)) {
       str = `'${str}`;
     }
     return `"${str.replace(/"/g, '""')}"`;
@@ -307,22 +303,32 @@ export default function AccountScreen() {
       return;
     }
 
-    const file = new File(Paths.document, fileName);
-    if (!file.exists) {
-      file.create();
-    }
-    file.write(contentWithBom);
+    const file = new File(Paths.cache, fileName);
+    try {
+      if (!file.exists) {
+        file.create();
+      }
+      await file.write(contentWithBom);
 
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(file.uri, {
-        mimeType: "text/csv",
-        dialogTitle,
-      });
-    } else {
-      showPopup(
-        "Export Failed",
-        "File sharing is not supported on this device.",
-      );
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(file.uri, {
+          mimeType: "text/csv",
+          dialogTitle,
+        });
+      } else {
+        showPopup(
+          "Export Failed",
+          "File sharing is not supported on this device.",
+        );
+      }
+    } finally {
+      try {
+        if (file.exists) {
+          file.delete();
+        }
+      } catch {
+        // Ignore cleanup failures for temporary cache CSV files
+      }
     }
   };
 
@@ -481,7 +487,7 @@ export default function AccountScreen() {
       if (error) throw error;
 
       setApiKey(newKey);
-      await AsyncStorage.setItem("cached_api_key", newKey);
+      await setSecureValue("cached_api_key", newKey);
       showPopup(
         "Key Regenerated",
         "Your new API key has been generated successfully."

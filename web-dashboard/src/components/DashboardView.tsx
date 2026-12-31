@@ -78,9 +78,13 @@ const formatLastWatched = (updatedAt: string) =>
     hour12: true,
   });
 
+interface PublicWatchlistRpcPayload {
+  display_name?: string | null;
+  shows?: Show[] | null;
+}
+
 interface DashboardViewProps {
   initialUid?: string;
-  initialUserId?: string | null;
   initialProfileName?: string;
   initialShows?: Show[];
   initialError?: string | null;
@@ -88,14 +92,13 @@ interface DashboardViewProps {
 
 export default function DashboardView({
   initialUid,
-  initialUserId,
   initialProfileName = "",
   initialShows = [],
   initialError,
 }: DashboardViewProps) {
   const router = useRouter();
   const uid = initialUid;
-  const hasSsrProfile = initialUserId !== undefined || initialError !== undefined;
+  const hasSsrProfile = initialError !== undefined;
 
   const [loading, setLoading] = useState(
     Boolean(uid && !hasSsrProfile && initialShows.length === 0),
@@ -136,7 +139,6 @@ export default function DashboardView({
   const [nowMs, setNowMs] = useState(0);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const lastRefreshNonceRef = useRef(0);
-  const targetUserIdRef = useRef<string | null>(initialUserId ?? null);
 
   const {
     sortedAccounts,
@@ -290,71 +292,16 @@ export default function DashboardView({
 
   useEffect(() => {
     let isMounted = true;
-    let channel: ReturnType<typeof supabase.channel> | null = null;
-
-    const subscribeToShows = (targetUserId: string) => {
-      const fetchShows = async () => {
-        const { data: showsData, error: showsErr } = await supabase
-          .from("active_shows")
-          .select("id, show_name, latest_episode, total_episodes, updated_at")
-          .eq("user_id", targetUserId)
-          .eq("is_archived", false)
-          .order("updated_at", { ascending: false });
-
-        if (!showsErr && isMounted) {
-          setShows((showsData as Show[]) || []);
-        }
-        return { showsData, showsErr };
-      };
-
-      try {
-        const channelTopic = `shows-${targetUserId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        channel = supabase
-          .channel(channelTopic)
-          .on(
-            "postgres_changes",
-            {
-              event: "*",
-              schema: "public",
-              table: "active_shows",
-              filter: `user_id=eq.${targetUserId}`,
-            },
-            () => {
-              if (isMounted) {
-                fetchShows();
-              }
-            },
-          )
-          .subscribe();
-      } catch (subErr) {
-        console.warn("Realtime subscription failed to initialize:", subErr);
-      }
-
-      return fetchShows;
-    };
 
     async function initDashboard() {
-      targetUserIdRef.current = initialUserId ?? null;
-
-      if (!uid) {
+      if (!uid || hasSsrProfile) {
         if (isMounted) setLoading(false);
         return;
       }
 
-      // Skip all client-mount queries when SSR already resolved an error
-      if (initialError) {
-        if (isMounted) setLoading(false);
-        return;
-      }
-
-      // Skip redundant get_public_profile & active_shows fetches when SSR provided initialUserId
-      if (initialUserId) {
-        subscribeToShows(initialUserId);
-        if (isMounted) setLoading(false);
-        return;
-      }
-
-      if (isNaN(Number(uid))) {
+      const trimmed = uid.trim();
+      const numUid = parseInt(trimmed, 10);
+      if (!/^\d+$/.test(trimmed) || !Number.isSafeInteger(numUid) || numUid <= 0) {
         if (isMounted) {
           setError("Invalid Profile ID");
           setLoading(false);
@@ -363,13 +310,22 @@ export default function DashboardView({
       }
 
       try {
-        const { data: profileData, error: profileErr } = await supabase.rpc(
-          "get_public_profile",
-          { p_uid: parseInt(uid, 10) },
+        const { data, error: rpcErr } = await supabase.rpc(
+          "get_public_watchlist",
+          { p_uid: numUid },
         );
 
-        if (profileErr) throw profileErr;
-        if (!profileData || profileData.length === 0) {
+        if (rpcErr) {
+          if (isMounted) {
+            setError(
+              "Unable to load watchlist right now. Please try again later.",
+            );
+            setLoading(false);
+          }
+          return;
+        }
+
+        if (!data) {
           if (isMounted) {
             setError("User not found");
             setLoading(false);
@@ -377,29 +333,18 @@ export default function DashboardView({
           return;
         }
 
-        const targetUserId = String(profileData[0].user_id);
-        targetUserIdRef.current = targetUserId;
-        if (isMounted) setProfileName(profileData[0].display_name);
-
-        const fetchShows = subscribeToShows(targetUserId);
-        const { showsErr } = await fetchShows();
-        if (showsErr) throw showsErr;
-
+        const payload = data as PublicWatchlistRpcPayload;
         if (isMounted) {
+          setProfileName(payload.display_name?.trim() || `User ${trimmed}`);
+          setShows(Array.isArray(payload.shows) ? payload.shows : []);
           setLoading(false);
         }
-      } catch (err: unknown) {
+      } catch (err) {
         if (isMounted) {
-          const errorMessage =
-            err instanceof Error
-              ? err.message
-              : err && typeof err === "object" && "message" in err
-                ? String((err as { message?: unknown }).message)
-                : typeof err === "string"
-                  ? err
-                  : "Failed to load dashboard data.";
           console.error("Dashboard load error:", err);
-          setError(errorMessage);
+          setError(
+            "Unable to load watchlist right now. Please try again later.",
+          );
           setLoading(false);
         }
       }
@@ -408,12 +353,8 @@ export default function DashboardView({
     initDashboard();
     return () => {
       isMounted = false;
-      if (channel) {
-        supabase.removeChannel(channel);
-        channel = null;
-      }
     };
-  }, [uid, initialUserId, initialError]);
+  }, [uid, hasSsrProfile, initialError]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -461,31 +402,22 @@ export default function DashboardView({
 
     setIsRefreshingShows(true);
     try {
-      let userId = targetUserIdRef.current;
-
-      if (!userId && !isNaN(Number(uid))) {
-        const { data: profileData, error: profileErr } = await supabase.rpc(
-          "get_public_profile",
-          { p_uid: parseInt(uid, 10) },
+      const trimmed = uid.trim();
+      const numUid = parseInt(trimmed, 10);
+      if (
+        /^\d+$/.test(trimmed) &&
+        Number.isSafeInteger(numUid) &&
+        numUid > 0
+      ) {
+        const { data, error: rpcErr } = await supabase.rpc(
+          "get_public_watchlist",
+          { p_uid: numUid },
         );
 
-        if (!profileErr && profileData && profileData.length > 0) {
-          userId = String(profileData[0].user_id);
-          targetUserIdRef.current = userId;
-          setProfileName(profileData[0].display_name);
-        }
-      }
-
-      if (userId) {
-        const { data: showsData, error: showsErr } = await supabase
-          .from("active_shows")
-          .select("id, show_name, latest_episode, total_episodes, updated_at")
-          .eq("user_id", userId)
-          .eq("is_archived", false)
-          .order("updated_at", { ascending: false });
-
-        if (!showsErr) {
-          setShows((showsData as Show[]) || []);
+        if (!rpcErr && data) {
+          const payload = data as PublicWatchlistRpcPayload;
+          setProfileName(payload.display_name?.trim() || profileName);
+          setShows(Array.isArray(payload.shows) ? payload.shows : []);
         }
       }
     } catch {
